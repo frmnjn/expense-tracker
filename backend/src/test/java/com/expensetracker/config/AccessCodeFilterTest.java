@@ -114,6 +114,47 @@ class AccessCodeFilterTest {
     }
 
     @Test
+    void correctCode_shouldPassEvenWhenClientIsBlocked() throws Exception {
+        AccessCodeFilter filter = new AccessCodeFilter("482917", false, new AccessAttemptLimiter());
+        MockHttpServletRequest wrong = new MockHttpServletRequest("GET", "/expenses");
+        wrong.addHeader("X-Access-Code", "000000");
+        wrong.setRemoteAddr("203.0.113.20");
+        for (int i = 0; i < 5; i++) {
+            filter.doFilter(wrong, new MockHttpServletResponse(), chain);
+        }
+
+        MockHttpServletRequest correct = new MockHttpServletRequest("GET", "/periods");
+        correct.addHeader("X-Access-Code", "482917");
+        correct.setRemoteAddr("203.0.113.20");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(correct, res, chain);
+
+        verify(chain).doFilter(any(), any());
+        assertEquals(200, res.getStatus());
+    }
+
+    @Test
+    void missingCode_shouldNotCountTowardLimiter() throws Exception {
+        AccessCodeFilter filter = new AccessCodeFilter("482917", false, new AccessAttemptLimiter());
+
+        for (int i = 0; i < 150; i++) {
+            MockHttpServletRequest scanner = new MockHttpServletRequest("GET", "/.env");
+            scanner.setRemoteAddr("198.51.100." + (i % 200));
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(scanner, res, chain);
+            assertEquals(401, res.getStatus());
+        }
+
+        MockHttpServletRequest correct = new MockHttpServletRequest("GET", "/periods");
+        correct.addHeader("X-Access-Code", "482917");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(correct, res, chain);
+
+        verify(chain).doFilter(any(), any());
+        assertEquals(200, res.getStatus());
+    }
+
+    @Test
     void forwardedFor_shouldUseLastHopNotClientSuppliedValue() throws Exception {
         AccessCodeFilter filter = new AccessCodeFilter("482917", false, new AccessAttemptLimiter());
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/expenses");

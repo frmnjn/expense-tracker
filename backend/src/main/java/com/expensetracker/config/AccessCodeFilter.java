@@ -69,25 +69,33 @@ public class AccessCodeFilter extends OncePerRequestFilter {
         }
 
         String clientKey = clientKey(request);
-        if (attemptLimiter.isBlocked(clientKey)) {
-            long retryAfter = attemptLimiter.retryAfterSeconds(clientKey);
-            response.setStatus(429);
-            response.setHeader("Retry-After", String.valueOf(retryAfter));
-            writeJson(response, 429, "Terlalu banyak percobaan. Coba lagi nanti.");
-            return;
-        }
-
         String provided = request.getHeader("X-Access-Code");
         if (provided == null || provided.isBlank()) {
             provided = request.getParameter("access_code");
         }
+
+        // Kode benar selalu diloloskan, bahkan saat limiter sedang memblok: kode
+        // yang benar berarti klien memang berhak dan tidak sedang menebak.
         if (provided != null && constantTimeEquals(accessCode, provided.trim())) {
             attemptLimiter.recordSuccess(clientKey);
             filterChain.doFilter(request, response);
             return;
         }
 
-        attemptLimiter.recordFailure(clientKey);
+        boolean guessAttempt = provided != null && !provided.isBlank();
+        if (guessAttempt) {
+            if (attemptLimiter.isBlocked(clientKey)) {
+                long retryAfter = attemptLimiter.retryAfterSeconds(clientKey);
+                response.setStatus(429);
+                response.setHeader("Retry-After", String.valueOf(retryAfter));
+                writeJson(response, 429, "Terlalu banyak percobaan. Coba lagi nanti.");
+                return;
+            }
+            // Hanya tebakan kode yang salah yang dihitung. Request tanpa kode
+            // (mis. bot scanner /api/.env) tidak boleh menembus batas global.
+            attemptLimiter.recordFailure(clientKey);
+        }
+
         writeJson(response, HttpServletResponse.SC_UNAUTHORIZED, "Akses ditolak");
     }
 
