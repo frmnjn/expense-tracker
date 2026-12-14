@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# deploy-vps.sh
+# deploy-prod-to-vps-from-other-machine.sh
 #
-# Deploy penuh aplikasi ke VPS: build image backend JVM LANGSUNG di VPS,
-# rebuild frontend, start/restart stack, bersihkan image lama, dan verifikasi.
+# Deploy penuh aplikasi ke VPS dari mesin lain via SSH: build image backend JVM
+# LANGSUNG di VPS, rebuild frontend, start/restart stack, bersihkan image lama,
+# dan verifikasi. Untuk deploy langsung di VPS ini, pakai deploy-prod-on-this-vps.sh.
 #
 # Backend JVM (expense-tracker-backend-jvm:latest) adalah image produksi.
 # Image dibuild DI VPS (asal yang dulu "build di PC lalu transfer" diubah;

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# deploy-dev.sh
+# deploy-dev-on-this-vps.sh
 #
-# Build & jalankan environment dev yang terisolasi dari produksi:
+# Build & jalankan environment dev di VPS ini, terisolasi dari produksi:
 # - MySQL produksi, schema expense_tracker_dev
 # - notifier produksi
 # - email dipaksa test mode ke alamat developer di backend/.env.dev

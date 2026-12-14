@@ -384,8 +384,10 @@ Produksi **memakai image JVM** (`expense-tracker-backend-jvm:latest`, dibuild da
 Image backend (JVM) dibuild **langsung di VPS** (terbukti aman tanpa OOM, lihat **Runtime Backend**):
 
 ```bash
-./deploy-vps.sh   # git pull -> backup DB -> build (tag commit + latest) -> compose up -> health gate /ready
+./deploy-prod-on-this-vps.sh   # di VPS ini: backup DB -> build latest -> compose prod up -> health gate /ready (tanpa git pull/push)
 ```
+
+Untuk deploy remote dari mesin lain via SSH: `./deploy-prod-to-vps-from-other-machine.sh`.
 
 Deploy **wajib** melewati health gate `/ready` (cek koneksi DB), bukan hanya `compose ps`. Script menyimpan tag `rollback-<timestamp>` sebelum menimpa `latest`.
 
@@ -409,13 +411,17 @@ Jangan merge bila CI gagal. Build Docker backend memakai `-DskipTests`, jadi tes
 Skrip lain:
 
 ```bash
-./deploy-local.sh        # build image JVM + jalankan stack lokal (dev/test)
-./deploy-stb.sh          # deploy notifier ke STB (Armbian via WireGuard)
-./deploy-native.sh       # OPSIONAL: transfer image native ke VPS (hanya bila memakai native)
-./build-native.sh        # OPSIONAL: build image native lokal
+./deploy-prod-on-this-vps.sh                        # deploy produksi langsung di VPS ini
+./deploy-prod-to-vps-from-other-machine.sh          # deploy produksi remote via SSH
+./scripts/deploy-dev-on-this-vps.sh                 # deploy environment dev di VPS ini
+./deploy-dev-stack-locally.sh                       # build image JVM + jalankan stack dev/test lokal
+./deploy-dev-stack-locally-native.sh                # stack dev/test lokal dengan backend native
+./deploy-notifier-to-stb-from-other-machine.sh      # deploy notifier ke STB (Armbian via WireGuard)
+./deploy-native-to-vps-from-other-machine.sh        # OPSIONAL: transfer image native ke VPS
+./build-native.sh                                   # OPSIONAL: build image native lokal
 ```
 
-Semua deploy ke VPS berasumsi SSH key `root@example.com` tanpa password sudah terdaftar.
+Semua deploy remote via SSH berasumsi SSH key `root@example.com` tanpa password sudah terdaftar.
 
 Backup MySQL otomatis (cron di VPS) dan manual via `scripts/backup_mysql.sh` / `scripts/restore_mysql.sh`.
 

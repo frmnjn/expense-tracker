@@ -150,6 +150,22 @@ public class NotificationService {
         send("📊 Period report: " + period, body, new Attachment(fileName, pdf));
     }
 
+    public void sendBillReminder(List<String> bills, String month) {
+        String[] rows = new String[bills.size() + 1];
+        rows[0] = row("Month", month);
+        for (int i = 0; i < bills.size(); i++) {
+            rows[i + 1] = row(bills.get(i), "Not recorded yet");
+        }
+        String body = buildEmailWithFooter(
+                "Monthly bill reminder",
+                "These bills have no payment record yet this month.",
+                String.valueOf(bills.size()),
+                "Pending bills",
+                "Automated message from Expense Tracker. Replies to this address are not monitored.",
+                rows);
+        send("🔔 Bills not recorded: " + String.join(", ", bills), body);
+    }
+
     private void send(String subject, String body) {
         send(subject, body, null);
     }
@@ -208,11 +224,11 @@ public class NotificationService {
 
     private static String buildEmail(String title, String subtitle, long heroAmount, String heroLabel,
                                      String... rows) {
-        return buildEmailWithFooter(title, subtitle, heroAmount, heroLabel,
+        return buildEmailWithFooter(title, subtitle, rupiah(heroAmount), heroLabel,
                 "Automated message from Expense Tracker. Replies to this address are not monitored.", rows);
     }
 
-    private static String buildEmailWithFooter(String title, String subtitle, long heroAmount, String heroLabel,
+    private static String buildEmailWithFooter(String title, String subtitle, String heroText, String heroLabel,
                                                String footer, String... rows) {
         return "<!DOCTYPE html><html lang=\"en\"><body style=\"margin:0;padding:0;background:#f2f3f7\">"
                 + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">"
@@ -227,7 +243,7 @@ public class NotificationService {
                 + "<tr><td style=\"background:#ffffff;border-radius:0 0 12px 12px;padding:24px\">"
                 + "<div style=\"text-align:center;color:#9aa0a6;font-size:13px\">" + htmlEscape(heroLabel) + "</div>"
                 + "<div style=\"text-align:center;color:#111111;font-size:32px;font-weight:800;margin:6px 0 20px\">"
-                + htmlEscape(rupiah(heroAmount)) + "</div>"
+                + htmlEscape(heroText) + "</div>"
                 + buildRows(rows)
                 + "<div style=\"border-top:1px solid #eeeeee;margin-top:20px;padding-top:14px;"
                 + "color:#9aa0a6;font-size:12px;line-height:1.5\">"

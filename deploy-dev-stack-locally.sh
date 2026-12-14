@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# deploy-local.sh
+# deploy-dev-stack-locally.sh
 #
-# Build & jalankan seluruh stack secara lokal untuk keperluan development/test.
+# Build & jalankan seluruh stack dev/test secara lokal (docker-compose.yml).
 # Default backend memakai image JVM (expense-tracker-backend-jvm:latest).
 #
 # Alur:
@@ -17,7 +17,7 @@
 #   - Docker berjalan (Docker Desktop / daemon lokal)
 #   - File backend/.env sudah ada
 #
-# Skalakan:     SKIP_TESTS=1 ./deploy-local.sh        # tanpa mvn test
+# Skalakan:     SKIP_TESTS=1 ./deploy-dev-stack-locally.sh        # tanpa mvn test
 # Restart saja: docker compose restart
 
 set -euo pipefail

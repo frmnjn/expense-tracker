@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# deploy-stb.sh
+# deploy-notifier-to-stb-from-other-machine.sh
 #
-# Deploy microservice notifier ke STB (Armbian) yang menyala 24/7.
+# Deploy microservice notifier ke STB (Armbian) dari mesin lain via SSH.
 # Mengakses STB lewat WireGuard (10.8.0.4) dan menjalankan notifier via
 # docker-compose.stb.yml (build image arm64 langsung di STB).
 #

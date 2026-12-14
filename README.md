@@ -76,6 +76,7 @@ Tampilan mobile mengganti sidebar menjadi **bottom navigation**, form menjadi sa
 * Idempotensi POST atomik (header `Idempotency-Key`) untuk mencegah duplikat
 * Shared access code (PIN) untuk membuka aplikasi; API fail-closed bila `ACCESS_CODE` kosong
 * Notifikasi email (Gmail SMTP via microservice `notifier`): konfirmasi expense/top-up/budget + peringatan budget menipis (threshold per budget)
+* Reminder tagihan bulanan via email: mulai tanggal 3 setiap hari untuk budget yang belum ada catatan pembayaran bulan berjalan (default `Listrik,WIFI,IPL`, dapat diatur via `BILL_REMINDER_BUDGETS`)
 * **Report PDF otomatis per periode**: saat periode baru dimulai, laporan lengkap periode sebelumnya (ringkasan, rincian budget/kategori, analisis, seluruh transaksi) dibuat via HTML/CSS → PDF dalam Bahasa Indonesia (email report tetap Bahasa Inggris), disimpan di `uploads/reports/`, dikirim sebagai lampiran email, dan bisa dilihat/diunduh lewat halaman **Laporan** (tombol di Dashboard)
 * Trace id end-to-end (header `X-Trace-Id` FE → BE → notifier) untuk menelusuri log satu request
 * Dark mode (default gelap)
@@ -119,7 +120,7 @@ GEMINI_API_KEY=AIza... docker compose up -d --build
 
 Produksi memakai dua host:
 
-* **VPS** — nginx/reverse proxy, frontend, backend JVM, dan MySQL. Image backend dibuild langsung di VPS via `./deploy-vps.sh` (backup DB dulu, tag commit + `latest`, health gate `/ready`).
+* **VPS** — nginx/reverse proxy, frontend, backend JVM, dan MySQL. Image backend dibuild langsung di VPS via `./deploy-prod-on-this-vps.sh` (deploy dari VPS itu sendiri) atau `./deploy-prod-to-vps-from-other-machine.sh` (remote via SSH); keduanya backup DB dulu, menyimpan tag `rollback-<timestamp>`, dan health gate `/ready`.
 * **STB Armbian** — microservice notifier email yang menyala 24/7. VPS menjangkaunya lewat WireGuard. Notifier dipisah karena SMTP keluar dari VPS diblokir.
 
 ```text
@@ -186,7 +187,7 @@ SQL
 Jalankan / update:
 
 ```bash
-./scripts/deploy-dev.sh
+./scripts/deploy-dev-on-this-vps.sh
 ```
 
 Seed data dummy (opsional):
@@ -233,6 +234,10 @@ REPORT_ENABLED=true               # opsional, default true
 REPORT_CRON=0 5 0 * * *           # opsional, default cek tiap 00:05
 REPORT_GRACE_DAYS=1               # opsional, toleransi hari setelah periode baru mulai
 REPORT_ZONE=Asia/Jakarta          # opsional, zona waktu report
+BILL_REMINDER_ENABLED=true        # opsional, default true
+BILL_REMINDER_CRON=0 0 8 * * *    # opsional, default 08:00
+BILL_REMINDER_ZONE=Asia/Jakarta   # opsional, default Asia/Jakarta
+BILL_REMINDER_BUDGETS=Listrik,WIFI,IPL  # opsional, daftar budget yang diingatkan
 TZ=Asia/Jakarta                   # zona waktu container
 ```
 
@@ -327,20 +332,26 @@ Status HTTP: create `201`, sukses `200`, validasi `400`, tidak ditemukan `404`, 
 
 ## Build & Deploy (produksi)
 
-Jalur produksi adalah **JVM** dan dibuild langsung di VPS:
+Jalur produksi adalah **JVM** dan dibuild langsung di VPS. Jalankan di VPS itu sendiri (tanpa git pull/push):
+
+```bash
+./deploy-prod-on-this-vps.sh
+```
+
+Atau deploy remote dari mesin lain via SSH:
 
 ```bash
 PUBLIC_BASE_URL=https://<domain-produksi-anda> \
-VPS_HOST=<host-vps> VPS_DIR=/root/expense-tracker ./deploy-vps.sh  # backup -> build -> up -> health gate
-STB_HOST=<stb-wireguard-ip> STB_DIR=/root/expense-tracker ./deploy-stb.sh  # deploy notifier ke STB
+VPS_HOST=<host-vps> VPS_DIR=/root/expense-tracker ./deploy-prod-to-vps-from-other-machine.sh  # backup -> build -> up -> health gate
+STB_HOST=<stb-wireguard-ip> STB_DIR=/root/expense-tracker ./deploy-notifier-to-stb-from-other-machine.sh  # deploy notifier ke STB
 ```
 
-`deploy-vps.sh` melakukan backup DB sebelum migrasi, membuat tag image per commit + `rollback-<timestamp>`, lalu memverifikasi `/ready`. Native build (`build-native.sh`, `deploy-native.sh`) hanya opsional/legacy.
+`deploy-prod-on-this-vps.sh` dan `deploy-prod-to-vps-from-other-machine.sh` melakukan backup DB sebelum migrasi, menyimpan tag `rollback-<timestamp>`, lalu memverifikasi `/ready`. Deploy langsung di VPS juga melakukan housekeeping rollback (hapus yang lebih tua dari `KEEP_ROLLBACK_DAYS`, default 14 hari, atau melebihi `KEEP_ROLLBACKS`, default 2, terbaru) dan tidak mengubah git (working tree dideploy apa adanya). Native build (`build-native.sh`, `deploy-native-to-vps-from-other-machine.sh`) hanya opsional/legacy.
 
 * Cleanup data (expense/invoice/voice/email/topup/report/idempotency + folder upload, **budget dipertahankan**): `scripts/clean_data.sh`
 * CI (`.github/workflows/ci.yml`) menjalankan test backend, lint/build frontend, build notifier, dan validasi compose.
 * Checklist rilis & rollback: `docs/release.md`.
-* `deploy-vps.sh` mengasumsikan SSH key `root@$VPS_HOST` terdaftar; `deploy-stb.sh` mengasumsikan SSH key `root@$STB_HOST` (WireGuard) terdaftar.
+* `deploy-prod-to-vps-from-other-machine.sh` mengasumsikan SSH key `root@$VPS_HOST` terdaftar; `deploy-notifier-to-stb-from-other-machine.sh` mengasumsikan SSH key `root@$STB_HOST` (WireGuard) terdaftar.
 
 ---
 

@@ -276,6 +276,15 @@ Email dikirim sebagai **HTML** (inline-style, aksen `#863bff`), dengan nominal t
 
 Notifier juga mendukung **lampiran** (`attachments: [{ filename, contentBase64 }]`) untuk mengirim report PDF. Batas body request dinaikkan menjadi 20MB (maksimal 10MB per lampiran, total 15MB, maksimal 5 lampiran). SMTP mengirim `multipart/mixed` (HTML + attachment); Resend memakai field `attachments`.
 
+### Reminder Tagihan Bulanan
+
+Scheduler harian (`BILL_REMINDER_CRON`, default `0 0 8 * * *`, zona `BILL_REMINDER_ZONE`, default `Asia/Jakarta`) mengecek tagihan bulanan mulai **tanggal 3** setiap bulan.
+
+* Daftar tagihan diatur lewat env `BILL_REMINDER_BUDGETS` (comma-separated, default `Listrik,WIFI,IPL`); nama dicocokkan case-insensitive dengan nama budget. Jika daftar kosong atau `BILL_REMINDER_ENABLED=false`, reminder nonaktif.
+* Tagihan dianggap sudah dibayar bila ada expense aktif **bulan kalender berjalan** (`date_time`) pada budget tersebut. Expense bulan lalu dan expense soft-deleted tidak dihitung; pengecekan tidak memakai periode gajian.
+* Setiap hari mulai tanggal 3, jika ada tagihan yang belum tercatat, backend mengirim **satu email gabungan** berisi daftar tagihan yang belum ada. Tagihan yang sudah diinput tidak ikut di hari berikutnya; jika semua sudah tercatat, tidak ada email.
+* Pengiriman memakai notifier dan pola fire-and-log yang sama dengan notifikasi lain.
+
 ### Report PDF Periode Otomatis
 
 Saat **periode baru dimulai**, backend otomatis membuat report PDF untuk **periode sebelumnya** lalu mengirimkannya ke email.
@@ -659,6 +668,10 @@ REPORT_ENABLED=true               # opsional, aktifkan report PDF periode (defau
 REPORT_CRON=0 5 0 * * *           # opsional, jadwal cek pergantian periode (default 00:05)
 REPORT_GRACE_DAYS=1               # opsional, toleransi hari setelah periode baru mulai
 REPORT_ZONE=Asia/Jakarta          # opsional, zona waktu report (default Asia/Jakarta)
+BILL_REMINDER_ENABLED=true        # opsional, aktifkan reminder tagihan bulanan (default true)
+BILL_REMINDER_CRON=0 0 8 * * *    # opsional, jadwal reminder harian (default 08:00)
+BILL_REMINDER_ZONE=Asia/Jakarta   # opsional, zona waktu reminder (default Asia/Jakarta)
+BILL_REMINDER_BUDGETS=Listrik,WIFI,IPL  # opsional, daftar nama budget yang diingatkan
 TZ=Asia/Jakarta                   # zona waktu container (batas periode & scheduler)
 ```
 
@@ -680,7 +693,7 @@ Frontend: http://localhost:3000 · Backend: http://localhost:8080
 
 Untuk **lokal**, `docker-compose.yml` menyertakan service `mysql` sendiri (self-contained); skema & seed budget dibuat otomatis oleh Flyway. Foto tersimpan di direktori `./uploads` (bind mount).
 
-Untuk **produksi**, `docker-compose.prod.yml` memakai MySQL VPS dan image backend **JVM** (`expense-tracker-backend-jvm:latest`). Image dibuild langsung di VPS via `./deploy-vps.sh`; untuk dev lokal ada `docker-compose.local.yml` (build dari `backend/Dockerfile`). GraalVM Native (`Dockerfile.native`) hanya opsional/legacy.
+Untuk **produksi**, `docker-compose.prod.yml` memakai MySQL VPS dan image backend **JVM** (`expense-tracker-backend-jvm:latest`). Image dibuild langsung di VPS via `./deploy-prod-on-this-vps.sh` (di VPS itu sendiri) atau `./deploy-prod-to-vps-from-other-machine.sh` (remote via SSH); untuk dev lokal ada `docker-compose.local.yml` (build dari `backend/Dockerfile`). GraalVM Native (`Dockerfile.native`) hanya opsional/legacy.
 
 ---
 

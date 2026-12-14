@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# deploy-local-native.sh
+# deploy-dev-stack-locally-native.sh
 #
-# Build & jalankan seluruh stack secara lokal dengan BACKEND NATIVE (GraalVM).
+# Build & jalankan seluruh stack dev/test secara lokal dengan BACKEND NATIVE (GraalVM).
 #
 # Native sekarang OPSIONAL/legacy (default produksi = JVM). Skrip ini membuild
 # image native via backend/Dockerfile.native, lalu menjalankan docker-compose
@@ -22,7 +22,7 @@
 #   - File backend/.env sudah ada
 #   - RAM lokal >= ~7GB untuk kompilasi native
 #
-# Skalakan:     SKIP_TESTS=1 ./deploy-local-native.sh   # tanpa mvn test
+# Skalakan:     SKIP_TESTS=1 ./deploy-dev-stack-locally-native.sh   # tanpa mvn test
 # Restart saja: docker compose restart
 
 set -euo pipefail

@@ -21,20 +21,27 @@ CI (`.github/workflows/ci.yml`) wajib hijau:
 
 ## Deploy
 
+Langsung di VPS (tanpa git pull/push; working tree saat ini dideploy):
+
+```bash
+./deploy-prod-on-this-vps.sh
+```
+
+Atau remote dari mesin lain via SSH:
+
 ```bash
 PUBLIC_BASE_URL=https://<domain-produksi-anda> \
-VPS_HOST=<host-vps> VPS_DIR=/root/expense-tracker ./deploy-vps.sh
+VPS_HOST=<host-vps> VPS_DIR=/root/expense-tracker ./deploy-prod-to-vps-from-other-machine.sh
 ```
 
 Script melakukan:
 
-1. `git pull` di VPS.
-2. Backup database sebelum migrasi.
-3. Build image JVM dengan tag commit + `latest`, menyimpan tag
-   `rollback-<timestamp>` untuk image sebelumnya.
+1. (Remote) `git pull` di VPS; (langsung di VPS) tidak mengubah git.
+2. Backup database sebelum migrasi (`SKIP_BACKUP=1` untuk melewati pada script langsung di VPS).
+3. Build image JVM `latest`, menyimpan tag `rollback-<timestamp>` untuk image sebelumnya.
 4. `docker compose -f docker-compose.prod.yml up -d --build`.
 5. Health gate `/ready` (cek koneksi DB) dengan retry.
-6. `docker image prune -f` (hanya dangling image; tag rollback dipertahankan).
+6. `docker image prune -f`; script langsung di VPS menghapus tag rollback yang lebih tua dari `KEEP_ROLLBACK_DAYS` (default 14 hari) atau melebihi `KEEP_ROLLBACKS` (default 2) terbaru.
 
 ## Smoke test setelah deploy
 

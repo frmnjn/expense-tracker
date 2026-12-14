@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# deploy-native.sh
+# deploy-native-to-vps-from-other-machine.sh
 #
-# Deploy backend GraalVM native image dari PC ke VPS.
+# Deploy backend GraalVM native image dari mesin lain ke VPS via SSH.
 #
 # Prasyarat:
 #   - SSH key id_ed25519 terdaftar di VPS (root).

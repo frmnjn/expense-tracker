@@ -61,6 +61,14 @@ public class ExpenseRepository {
                 voiceNoteId);
     }
 
+    public List<String> findBudgetNamesWithExpenses(LocalDateTime startInclusive, LocalDateTime endExclusive) {
+        return jdbcTemplate.query(
+                "SELECT DISTINCT b.name FROM expenses e JOIN budgets b ON b.id = e.budget_id "
+                        + "WHERE e.deleted = FALSE AND e.date_time >= ? AND e.date_time < ?",
+                (rs, rowNum) -> rs.getString(1),
+                startInclusive, endExclusive);
+    }
+
     /** Expense aktif dengan nominal persis sama pada satu periode (untuk deteksi duplikat). */
     public List<ExpenseData> findByPeriodAndAmount(String period, long amount) {
         return jdbcTemplate.query(

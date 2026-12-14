@@ -49,6 +49,12 @@ report:
   grace-days: ${REPORT_GRACE_DAYS:1}
   zone: ${REPORT_ZONE:Asia/Jakarta}
 
+bill-reminder:
+  enabled: ${BILL_REMINDER_ENABLED:true}
+  cron: ${BILL_REMINDER_CRON:0 0 8 * * *}
+  zone: ${BILL_REMINDER_ZONE:Asia/Jakarta}
+  budgets: ${BILL_REMINDER_BUDGETS:Listrik,WIFI,IPL}
+
 inbox:
   enabled: ${INBOX_ENABLED:false}
   host: ${INBOX_HOST:imap.gmail.com}
