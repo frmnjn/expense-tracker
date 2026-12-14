@@ -15,7 +15,7 @@ import {
 import { useMediaQuery } from '@mantine/hooks'
 import { IconCamera, IconFileTypePdf, IconPhoto, IconReceipt } from '@tabler/icons-react'
 import dayjs from 'dayjs'
-import { useScanInvoices, useUploadInvoice, useRetryAnalysis } from '../hooks/useScan'
+import { useScanInvoices, useUploadInvoices, useRetryAnalysis } from '../hooks/useScan'
 import { getInvoicePhotoUrl } from '../services/expense'
 import { getErrorMessage } from '../utils/error'
 import { toUploadableImage } from '../utils/image'
@@ -47,7 +47,7 @@ function ScanPage() {
   // Tanggal belanja diambil otomatis dari struk oleh AI (fallback ke waktu sistem).
   const { period: activePeriod, setPeriod, periodOptions: periodValues } = useSelectedPeriod()
   const { data, isPending, isError, refetch } = useScanInvoices(activePeriod)
-  const upload = useUploadInvoice()
+  const upload = useUploadInvoices()
   const retry = useRetryAnalysis()
   const toast = useToast()
   const invoices = data?.invoices ?? []
@@ -73,25 +73,38 @@ function ScanPage() {
     return sorted
   }, [data, statusFilter, sortBy])
 
-  const pick = async (file: File | null) => {
-    if (!file) return
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Ukuran file maksimal 10 MB', { title: 'File terlalu besar' })
-      return
+  const pickFiles = async (files: File[]) => {
+    if (files.length === 0) return
+    const dateTime = dayjs().format(DATE_TIME_FORMAT)
+    const jobs: { file: File; dateTime: string }[] = []
+    for (const file of files) {
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error(`${file.name}: ukuran file maksimal 10 MB`, { title: 'File terlalu besar' })
+        continue
+      }
+      try {
+        const prepared = await toUploadableImage(file)
+        jobs.push({ file: prepared, dateTime })
+      } catch (error) {
+        toast.error(
+          `${file.name}: ${error instanceof Error ? error.message : 'Gagal memproses gambar'}`,
+          { title: 'Gagal' },
+        )
+      }
     }
-    let prepared: File
-    try {
-      prepared = await toUploadableImage(file)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Gagal memproses gambar', { title: 'Gagal' })
-      return
-    }
-    upload.mutate(
-      { file: prepared, dateTime: dayjs().format(DATE_TIME_FORMAT) },
-      {
-        onError: (error) => toast.error(getErrorMessage(error), { title: 'Gagal upload' }),
+    if (jobs.length === 0) return
+    upload.mutate(jobs, {
+      onSuccess: ({ succeeded, failed }) => {
+        if (failed === 0) {
+          toast.success(`${succeeded} struk berhasil diunggah`)
+        } else if (succeeded === 0) {
+          toast.error(`${failed} struk gagal diunggah`, { title: 'Gagal upload' })
+        } else {
+          toast.warning(`${succeeded} berhasil, ${failed} gagal`, { title: 'Sebagian gagal' })
+        }
       },
-    )
+      onError: (error) => toast.error(getErrorMessage(error), { title: 'Gagal upload' }),
+    })
   }
 
   const handleRetry = (id: string) => {
@@ -132,12 +145,14 @@ function ScanPage() {
           {upload.isPending && (
             <Paper withBorder p="sm" radius="md">
               <Group justify="space-between" mb={4}>
-                <Text size="sm">Mengunggah...</Text>
+                <Text size="sm">
+                  Mengunggah{upload.progress.total > 1 ? ` ${upload.progress.current}/${upload.progress.total}` : ''}...
+                </Text>
                 <Text size="sm" c="dimmed">
-                  {upload.progress}%
+                  {upload.progress.percent}%
                 </Text>
               </Group>
-              <Progress value={upload.progress} striped animated />
+              <Progress value={upload.progress.percent} striped animated />
             </Paper>
           )}
 
@@ -238,18 +253,19 @@ function ScanPage() {
         onChange={(e) => {
           const file = e.target.files?.[0] ?? null
           e.currentTarget.value = ''
-          void pick(file)
+          void pickFiles(file ? [file] : [])
         }}
       />
       <input
         ref={galleryRef}
         type="file"
         accept="image/*,application/pdf"
+        multiple
         style={{ display: 'none' }}
         onChange={(e) => {
-          const file = e.target.files?.[0] ?? null
+          const files = Array.from(e.target.files ?? [])
           e.currentTarget.value = ''
-          void pick(file)
+          void pickFiles(files)
         }}
       />
 

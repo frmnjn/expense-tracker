@@ -30,13 +30,36 @@ export function useInvoiceDetail(id: string | null) {
   })
 }
 
-export function useUploadInvoice() {
+export interface UploadProgress {
+  current: number
+  total: number
+  percent: number
+}
+
+export interface UploadJob {
+  file: File
+  dateTime: string
+}
+
+export function useUploadInvoices() {
   const queryClient = useQueryClient()
-  const [progress, setProgress] = useState(0)
+  const [progress, setProgress] = useState<UploadProgress>({ current: 0, total: 0, percent: 0 })
   const mutation = useMutation({
-    mutationFn: ({ file, dateTime }: { file: File; dateTime: string }) => {
-      setProgress(0)
-      return uploadInvoice(file, dateTime, (percent) => setProgress(percent))
+    mutationFn: async (jobs: UploadJob[]) => {
+      let succeeded = 0
+      let failed = 0
+      for (let i = 0; i < jobs.length; i++) {
+        setProgress({ current: i + 1, total: jobs.length, percent: 0 })
+        try {
+          await uploadInvoice(jobs[i].file, jobs[i].dateTime, (percent) =>
+            setProgress({ current: i + 1, total: jobs.length, percent }),
+          )
+          succeeded++
+        } catch {
+          failed++
+        }
+      }
+      return { succeeded, failed }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['scan-invoices'] })
