@@ -113,6 +113,7 @@ export interface TopUp {
   budget: string
   amount: number
   description?: string
+  deletedAt?: string | null
 }
 
 export interface TopUpsResponse {

@@ -150,6 +150,33 @@ class PeriodReportPdfRendererTest {
     }
 
     @Test
+    void render_shouldShowDeletedTopUpInfoButExcludeFromTotal() throws Exception {
+        List<ExpenseData> expenses = List.of(
+                expense("e1", "2026-10-02 10:00", "Makan", "Daily", "Food", 20_000, ""));
+        List<TopUpResponse> topUps = List.of(
+                new TopUpResponse("t1", "2026-10-01 09:00", "Daily", 50_000L, "Aktif"),
+                new TopUpResponse("t2", "2026-10-01 10:00", "Daily", 2_200_000L, "Pindah budget",
+                        "2026-10-02 08:00"));
+        List<BudgetOption> budgets = List.of(
+                new BudgetOption("Daily", 30_000, 100_000, null));
+        PeriodReportData data = data(expenses, topUps, budgets);
+        PeriodReportStatistics stats = PeriodReportCalculator.calculate(data);
+
+        assertEquals(50_000, stats.topUpTotal());
+
+        byte[] pdf = renderer.render(data, stats);
+
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            String text = new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+            assertTrue(text.contains("Pindah budget"));
+            assertTrue(text.contains("Dihapus"));
+            assertTrue(text.contains("1 top-up berlabel Dihapus (total Rp2.200.000)"));
+            assertTrue(text.contains("tidak dihitung dalam total"));
+            assertTrue(text.contains("Total uang ditambahkan periode ini Rp50.000"));
+        }
+    }
+
+    @Test
     void render_shouldWarnWhenAllWarningThresholdsAreInactive() throws Exception {
         PeriodReportData data = data(List.of(), List.of(),
                 List.of(new BudgetOption("Daily", 100_000, 0, null)));

@@ -59,6 +59,7 @@ public class GenerateDemoReports {
 
             long expenseTotal = expenses.stream().mapToLong(ExpenseData::amount).sum();
             long topUpTotal = topUps.stream()
+                    .filter(topUp -> topUp.deletedAt() == null)
                     .map(TopUpResponse::amount)
                     .filter(java.util.Objects::nonNull)
                     .mapToLong(Long::longValue)

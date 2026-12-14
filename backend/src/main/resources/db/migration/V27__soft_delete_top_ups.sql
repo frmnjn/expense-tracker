@@ -1,0 +1,1 @@
+ALTER TABLE top_ups ADD COLUMN deleted_at DATETIME NULL;

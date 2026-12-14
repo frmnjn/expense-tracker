@@ -41,7 +41,7 @@ public class BudgetRepository {
         return queryOptions(
                 "SELECT b.name, "
                         + "b.balance - COALESCE((SELECT SUM(t.amount) FROM top_ups t "
-                        + "WHERE t.budget_id = b.id AND t.date_time >= ?), 0) "
+                        + "WHERE t.budget_id = b.id AND t.deleted_at IS NULL AND t.date_time >= ?), 0) "
                         + "+ COALESCE((SELECT SUM(e.amount) FROM expenses e "
                         + "WHERE e.budget_id = b.id AND e.deleted = FALSE AND e.date_time >= ?), 0) AS balance, "
                         + "b.alert_threshold, b.description FROM budgets b "

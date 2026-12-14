@@ -493,7 +493,7 @@ public class ExpenseService {
             throw new ConflictException("Top-up can only be deleted in the current period");
         }
         budgetRepository.adjustBalance(topUp.budgetName(), -topUp.amount());
-        topUpRepository.deleteById(id);
+        topUpRepository.softDeleteById(id, LocalDateTime.now());
     }
 
     @Transactional

@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react'
-import { Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
+import { Badge, Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
 import dayjs from 'dayjs'
 import { useTopUps } from '../../hooks/useTopUps'
 import { formatCurrency } from '../../utils/currency'
@@ -43,9 +43,16 @@ export function TopUpHistory({
               {index > 0 && <Divider my="sm" />}
               <Group justify="space-between" align="center" wrap="nowrap" py="xs" gap="sm">
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <Text size="sm" fw={600} truncate>
-                    {topUp.budget}
-                  </Text>
+                  <Group gap={6} wrap="nowrap">
+                    <Text size="sm" fw={600} truncate {...(topUp.deletedAt ? { c: 'dimmed', td: 'line-through' } : {})}>
+                      {topUp.budget}
+                    </Text>
+                    {topUp.deletedAt && (
+                      <Badge size="xs" color="gray" variant="light">
+                        Dihapus
+                      </Badge>
+                    )}
+                  </Group>
                   {topUp.description && (
                     <Text size="xs" c="dimmed" truncate>
                       {topUp.description}
@@ -55,7 +62,14 @@ export function TopUpHistory({
                     {dayjs(topUp.dateTime).format('DD MMM YYYY, HH:mm')}
                   </Text>
                 </div>
-                <Text size="sm" fw={700} ff="monospace" c="green" style={{ whiteSpace: 'nowrap' }}>
+                <Text
+                  size="sm"
+                  fw={700}
+                  ff="monospace"
+                  c={topUp.deletedAt ? 'dimmed' : 'green'}
+                  td={topUp.deletedAt ? 'line-through' : undefined}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
                   +{formatCurrency(topUp.amount)}
                 </Text>
               </Group>

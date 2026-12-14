@@ -74,9 +74,35 @@ class TopUpRepositoryTest {
     }
 
     @Test
-    void deleteById_shouldDeleteRow() {
-        new TopUpRepository(jdbcTemplate).deleteById("t1");
+    void getTopUps_shouldMapDeletedAt() throws Exception {
+        LocalDateTime deletedAt = LocalDateTime.of(2026, 10, 24, 11, 30);
+        when(resultSet.getString(anyString())).thenReturn(null);
+        when(resultSet.getString("id")).thenReturn("t1");
+        when(resultSet.getString("budget_name")).thenReturn("Daily");
+        when(resultSet.getLong("amount")).thenReturn(50_000L);
+        when(resultSet.getObject("date_time", LocalDateTime.class))
+                .thenReturn(LocalDateTime.of(2026, 10, 24, 10, 0));
+        when(resultSet.getObject("deleted_at", LocalDateTime.class)).thenReturn(deletedAt);
 
-        verify(jdbcTemplate).update("DELETE FROM top_ups WHERE id = ?", "t1");
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class)))
+                .thenAnswer(invocation -> {
+                    @SuppressWarnings("unchecked")
+                    RowMapper<TopUpResponse> mapper = (RowMapper<TopUpResponse>) invocation.getArgument(1);
+                    return List.of(mapper.mapRow(resultSet, 0));
+                });
+
+        List<TopUpResponse> topUps = new TopUpRepository(jdbcTemplate).getTopUps();
+
+        assertEquals("2026-10-24 11:30", topUps.get(0).deletedAt());
+    }
+
+    @Test
+    void softDeleteById_shouldMarkRowDeleted() {
+        LocalDateTime deletedAt = LocalDateTime.of(2026, 10, 24, 11, 30);
+        new TopUpRepository(jdbcTemplate).softDeleteById("t1", deletedAt);
+
+        verify(jdbcTemplate).update(
+                "UPDATE top_ups SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+                deletedAt, "t1");
     }
 }

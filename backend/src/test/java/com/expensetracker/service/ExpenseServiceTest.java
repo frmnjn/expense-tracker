@@ -347,7 +347,7 @@ class ExpenseServiceTest {
         assertDoesNotThrow(() -> expenseService.deleteTopUp("t1"));
 
         verify(budgetRepository).adjustBalance("Daily", -50000L);
-        verify(topUpRepository).deleteById("t1");
+        verify(topUpRepository).softDeleteById(eq("t1"), any(LocalDateTime.class));
     }
 
     @Test
@@ -359,7 +359,7 @@ class ExpenseServiceTest {
         ConflictException ex = assertThrows(ConflictException.class,
                 () -> expenseService.deleteTopUp("t1"));
         assertEquals("Top-up can only be deleted in the current period", ex.getMessage());
-        verify(topUpRepository, never()).deleteById(anyString());
+        verify(topUpRepository, never()).softDeleteById(anyString(), any(LocalDateTime.class));
         verify(budgetRepository, never()).adjustBalance(anyString(), anyLong());
     }
 
@@ -370,7 +370,7 @@ class ExpenseServiceTest {
         NotFoundException ex = assertThrows(NotFoundException.class,
                 () -> expenseService.deleteTopUp("missing"));
         assertEquals("Top-up not found", ex.getMessage());
-        verify(topUpRepository, never()).deleteById(anyString());
+        verify(topUpRepository, never()).softDeleteById(anyString(), any(LocalDateTime.class));
     }
 
     @Test

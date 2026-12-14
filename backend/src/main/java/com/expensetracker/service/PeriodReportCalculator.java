@@ -42,6 +42,7 @@ public final class PeriodReportCalculator {
     public static PeriodReportStatistics calculate(PeriodReportData data) {
         long expenseTotal = data.expenses().stream().mapToLong(ExpenseData::amount).sum();
         long topUpTotal = data.topUps().stream()
+                .filter(topUp -> topUp.deletedAt() == null)
                 .map(TopUpResponse::amount)
                 .filter(java.util.Objects::nonNull)
                 .mapToLong(Long::longValue)
@@ -105,6 +106,9 @@ public final class PeriodReportCalculator {
 
         Map<String, Long> topUpsByBudget = new LinkedHashMap<>();
         for (TopUpResponse topUp : data.topUps()) {
+            if (topUp.deletedAt() != null) {
+                continue;
+            }
             long amount = topUp.amount() == null ? 0 : topUp.amount();
             topUpsByBudget.merge(topUp.budget(), amount, Long::sum);
         }

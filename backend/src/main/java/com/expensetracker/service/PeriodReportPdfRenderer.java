@@ -70,6 +70,9 @@ public class PeriodReportPdfRenderer {
                 .append(".page-break { page-break-before: always; }")
                 .append(".keep { page-break-inside: avoid; }")
                 .append(".desc { color: #555555; font-size: 7.5pt; }")
+                .append(".deleted td { color: #888888; }")
+                .append(".deleted .amount { text-decoration: line-through; }")
+                .append(".deleted-label { color: #a00020; font-weight: bold; }")
                 .append(".status-detail { white-space: nowrap; }")
                 .append(".negative { color: #a00020; font-weight: bold; }")
                 .append(".budget-table { table-layout: fixed; }")
@@ -307,16 +310,35 @@ public class PeriodReportPdfRenderer {
         }
         html.append("<table><thead><tr><th class=\"col-date\">Tanggal</th><th class=\"col-budget\">Budget</th><th class=\"amount col-amount\">Nominal</th>")
                 .append("<th>Deskripsi</th></tr></thead><tbody>");
+        int deletedCount = 0;
+        long deletedTotal = 0;
         for (TopUpResponse topUp : data.topUps()) {
-            html.append("<tr><td class=\"date\">").append(nowrap(ReportFormat.expenseDateTime(topUp.dateTime()))).append("</td>")
+            boolean deleted = topUp.deletedAt() != null;
+            long amount = topUp.amount() == null ? 0 : topUp.amount();
+            if (deleted) {
+                deletedCount++;
+                deletedTotal += amount;
+            }
+            html.append("<tr").append(deleted ? " class=\"deleted\"" : "").append("><td class=\"date\">")
+                    .append(nowrap(ReportFormat.expenseDateTime(topUp.dateTime()))).append("</td>")
                     .append("<td>").append(h(topUp.budget())).append("</td>")
-                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(
-                            topUp.amount() == null ? 0 : topUp.amount()))).append("</td>")
-                    .append("<td>").append(h(topUp.description())).append("</td></tr>");
+                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(amount))).append("</td>")
+                    .append("<td>");
+            if (deleted) {
+                html.append("<span class=\"deleted-label\">Dihapus</span> ")
+                        .append(topUp.deletedAt()).append(" ");
+            }
+            html.append(h(topUp.description())).append("</td></tr>");
         }
         html.append("<tr><td colspan=\"2\"><strong>Total</strong></td><td class=\"amount\"><strong>")
                 .append(h(ReportFormat.rupiah(stats.topUpTotal()))).append("</strong></td><td></td></tr>")
                 .append("</tbody></table>");
+        if (deletedCount > 0) {
+            html.append("<p class=\"note\">").append(deletedCount)
+                    .append(" top-up berlabel Dihapus (total ")
+                    .append(h(ReportFormat.rupiah(deletedTotal)))
+                    .append(") tidak dihitung dalam total maupun laporan keuangan periode ini.</p>");
+        }
     }
 
     private static void appendList(StringBuilder html, String title, List<String> items) {

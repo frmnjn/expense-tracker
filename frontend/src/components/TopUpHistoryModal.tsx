@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ActionIcon, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { IconTrash } from '@tabler/icons-react'
 import { useDeleteTopUp, useTopUps } from '../hooks/useTopUps'
 import { useToast } from '../components/Toast'
@@ -59,7 +59,16 @@ function TopUpHistoryModal({
             {history.map((t) => (
               <Group key={t.id} justify="space-between" wrap="nowrap" gap="sm">
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <Text size="sm">{t.dateTime}</Text>
+                  <Group gap={6} wrap="nowrap">
+                    <Text size="sm" {...(t.deletedAt ? { c: 'dimmed', td: 'line-through' } : {})}>
+                      {t.dateTime}
+                    </Text>
+                    {t.deletedAt && (
+                      <Badge size="xs" color="gray" variant="light">
+                        Dihapus
+                      </Badge>
+                    )}
+                  </Group>
                   {t.description && (
                     <Text size="xs" c="dimmed" truncate>
                       {t.description}
@@ -67,10 +76,17 @@ function TopUpHistoryModal({
                   )}
                 </div>
                 <Group gap="xs" wrap="nowrap">
-                  <Text ff="monospace" fw={600} c="green" style={{ whiteSpace: 'nowrap' }}>
+                  <Text
+                    ff="monospace"
+                    fw={600}
+                    c={t.deletedAt ? 'dimmed' : 'green'}
+                    td={t.deletedAt ? 'line-through' : undefined}
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
                     +{formatCurrency(t.amount)}
                   </Text>
                   {!isDemoMode &&
+                    !t.deletedAt &&
                     currentPeriod &&
                     isDateInPeriod(t.dateTime, currentPeriod, calendar) && (
                       <ActionIcon

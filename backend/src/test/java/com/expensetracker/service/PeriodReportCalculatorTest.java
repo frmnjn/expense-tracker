@@ -64,6 +64,26 @@ class PeriodReportCalculatorTest {
     }
 
     @Test
+    void calculate_shouldExcludeDeletedTopUpsFromTotalsAndBudgetStats() {
+        List<ExpenseData> expenses = List.of(
+                expense("e1", "2026-10-22 18:09", "Sate", "Daily", "Eating Out", 35_000, ""));
+        List<TopUpResponse> topUps = List.of(
+                new TopUpResponse("t1", "2026-10-01 06:12", "Daily", 50_000L, "Aktif"),
+                new TopUpResponse("t2", "2026-10-01 07:12", "Daily", 2_200_000L, "Dihapus",
+                        "2026-10-02 08:00"));
+        List<BudgetOption> budgets = List.of(
+                new BudgetOption("Daily", 15_000, 100_000, null));
+
+        PeriodReportStatistics stats = PeriodReportCalculator.calculate(
+                data(expenses, topUps, budgets, 35_000, 1));
+
+        assertEquals(50_000, stats.topUpTotal());
+        assertEquals(50_000, budget(stats, "Daily").topUps());
+        assertEquals(0, budget(stats, "Daily").openingBalance());
+        assertEquals(15_000, budget(stats, "Daily").balance());
+    }
+
+    @Test
     void budgetStats_shouldReconcileOpeningPlusTopUpsMinusExpensesToEnding() {
         List<ExpenseData> expenses = List.of(
                 expense("e1", "2026-10-22 18:09", "Sate", "Daily", "Eating Out", 35_000, ""));
