@@ -59,7 +59,7 @@ Target: sederhana, mudah dijalankan dengan Docker, mudah dikembangkan.
 * `/scan` — **Scan Struk dengan AI** (upload foto/PDF, analisis otomatis, review & assign budget, auto-create banyak expense).
 * `/voice` — **Catat dengan Suara** (rekam voice note, AI membuat draft expense, review & simpan, playback dari Riwayat).
 * `/inbox` — **Inbox Email** (transaksi dari email notifikasi bank, hasil pembacaan IMAP, review & import jadi expense).
-* `/dashboard` — ringkasan saldo per budget, top-up, riwayat top-up, dan tren hingga 24 periode terakhir.
+* `/dashboard` — ringkasan saldo per budget, top-up, transfer budget, tabungan, riwayat top-up/transfer, dan tren hingga 24 periode terakhir.
 * `/riwayat` — daftar pengeluaran per periode, dengan filter budget & kategori multi-select, sort, pagination, edit, hapus, dan lihat foto (termasuk PDF).
 * `/laporan` — daftar semua report PDF periode yang sudah dibuat, dengan tombol unduh (diakses lewat tombol **Laporan** di Dashboard).
 * `/catat` — alias halaman Catat.
@@ -90,7 +90,10 @@ Tabel:
 | `invoices` | `id` PK, `period`, `period_start`, `photo_path`, `deleted`, `status` (`ANALYZING`/`TO_REVIEW`/`SUBMITTED`/`ERROR`/`NOT_INVOICE`), `analysis_json`, `error_message`, `scan_flow` |
 | `voice_notes` | `id` PK, `period`, `period_start`, `reference_date`, `file_path`, `mime_type`, `duration_ms`, `transcript`, `status` (`ANALYZING`/`TO_REVIEW`/`SUBMITTED`/`ERROR`/`NOT_EXPENSE`), `analysis_json`, `error_message`, `retry_count`, `retry_max`, `ai_provider`, `created_at` |
 | `idempotency_keys` | `id_key` PK, `response_json`, `created_at` |
-| `top_ups` | `id` PK, `date_time`, `budget_id` FK→`budgets`, `amount`, `description` (TEXT) |
+| `top_ups` | `id` PK, `date_time`, `budget_id` FK→`budgets`, `amount`, `description` (TEXT), `deleted_at` (nullable) |
+| `budget_transfers` | `id` PK (UUID), `date_time`, `from_budget_id` FK→`budgets`, `to_budget_id` FK→`budgets`, `amount`, `description` (nullable), `deleted_at` (nullable) |
+| `savings` | `id` PK, `name` UNIQUE, `balance` (>= 0), `is_active`, `created_at` |
+| `savings_transactions` | `id` PK (UUID), `savings_id` FK→`savings`, `date_time`, `period`, `period_start`, `type` (`DEPOSIT`/`WITHDRAW`), `amount` (> 0), `description` (nullable), `deleted_at` (nullable), `created_at` |
 
 Migration saat ini:
 
@@ -120,8 +123,11 @@ Migration saat ini:
 * `V24__reclassify_periods.sql` — hitung ulang `period` data lama dengan aturan tanggal gajian.
 * `V25__period_reports.sql` — tabel `period_reports` (penanda report PDF periode sudah dibuat/dikirim).
 * `V26__email_import_body.sql` — kolom `email_imports.body` (LONGTEXT) & `body_format` untuk preview email asli.
+* `V27__soft_delete_top_ups.sql` — kolom `top_ups.deleted_at` (soft delete top-up).
+* `V28__budget_transfers.sql` — tabel `budget_transfers` (transfer saldo antar budget).
+* `V29__savings.sql` — tabel `savings` dan `savings_transactions` (tabungan terpisah dari budget).
 
-Index yang ada: `budgets` PK(id) + UNIQUE(name); `expenses` PK(id), `budget_id` FK, `deleted`, `invoice_id`, `voice_note_id`, komposit `(period, deleted)`; `invoices` PK(id) + `period`; `voice_notes` PK(id) + `period` + `status`; `top_ups` PK(id) + `budget_id`; `idempotency_keys` PK(id_key) + `created_at`.
+Index yang ada: `budgets` PK(id) + UNIQUE(name); `expenses` PK(id), `budget_id` FK, `deleted`, `invoice_id`, `voice_note_id`, komposit `(period, deleted)`; `invoices` PK(id) + `period`; `voice_notes` PK(id) + `period` + `status`; `top_ups` PK(id) + `budget_id`; `budget_transfers` PK(id) + index `from_budget_id`, `to_budget_id`, `date_time`; `savings` PK(id) + UNIQUE(name); `savings_transactions` PK(id) + index `savings_id`, `period`, `date_time`; `idempotency_keys` PK(id_key) + `created_at`.
 
 Satu **invoice** adalah pemilik satu file foto/PDF dan dapat dirujuk oleh **banyak** expense (`invoice_id`). Karena itu satu foto invoice bisa dipakai untuk beberapa catatan pengeluaran (mis. satu struk untuk beberapa budget). `hasPhoto` pada respons expense berarti `invoice_id` terisi; `photoType` (`image`/`pdf`) diturunkan dari jenis file. Menghapus foto pada sebuah expense melepas referensi (`invoice_id = NULL`); invoice & file foto **baru dihapus jika tidak ada expense lain yang masih memakainya** — jika masih dipakai expense lain, invoice & file dipertahankan.
 
@@ -217,6 +223,7 @@ Detail teknis:
   * saldo saat ini (merah jika negatif)
   * ikon `+` untuk top-up (modal nominal + deskripsi, tampil saldo saat ini)
   * ikon `📋` untuk riwayat top-up budget tersebut
+  * ikon transfer untuk pindah saldo ke budget lain
   * ikon `✎` untuk edit budget (nama & saldo)
   * ikon `🗑` untuk hapus budget (konfirmasi)
   * saat periode dipilih: jumlah transaksi + pengeluaran periode budget tersebut
@@ -237,6 +244,7 @@ Detail teknis:
 * Tombol edit membuka modal (fullscreen di mobile) dengan tombol X, Batal, dan Simpan; hapus (konfirmasi, soft delete).
 * Edit bisa **ganti foto** (upload baru / pakai foto periode ini) atau **hapus foto**.
 * Preview perubahan saldo saat edit/hapus.
+* Tombol **Export** untuk mengunduh pengeluaran yang sedang tampil (mengikuti filter aktif) dalam format **CSV** atau **Excel (.xlsx)**.
 
 ### Budget
 
@@ -250,7 +258,24 @@ Detail teknis:
 
 * Tambah saldo budget (nominal + deskripsi), tercatat sebagai riwayat.
 * Saldo budget bertambah sebesar nominal.
-* Hapus top-up dari modal riwayat top-up per budget (konfirmasi); hanya untuk top-up pada periode berjalan. Saldo budget berkurang sebesar nominal top-up.
+* Hapus top-up dari modal riwayat top-up per budget (konfirmasi); hanya untuk top-up pada periode berjalan. Saldo budget berkurang sebesar nominal top-up. Top-up dihapus dengan soft delete (`deleted_at`) sehingga tetap tampil di riwayat/laporan sebagai **dihapus** (dicoret).
+
+### Transfer Budget
+
+* Memindahkan saldo dari satu budget ke budget lain (nominal + deskripsi + waktu opsional), tercatat di riwayat transfer.
+* Saldo budget asal berkurang, budget tujuan bertambah sebesar nominal; budget asal dan tujuan harus berbeda dan nominal > 0.
+* Hapus transfer (konfirmasi): hanya untuk transfer pada periode berjalan, saldo dikembalikan; transfer yang dihapus ditandai di riwayat/laporan.
+* Tersedia dari Dashboard (ikon transfer pada kartu budget), tampil di section **Transfer Budget** Dashboard dan dirangkum di report PDF (transfer bersih per budget + daftar transfer).
+
+### Tabungan
+
+* Tabungan berdiri sendiri, **terpisah dari budget** (tidak mengurangi saldo budget).
+* Tambah tabungan (nama unik + saldo awal opsional; saldo awal > 0 tercatat sebagai transaksi setoran "Saldo awal").
+* Edit tabungan (nama + saldo; selisih saldo otomatis dicatat sebagai setoran/penarikan "Penyesuaian saldo").
+* Hapus tabungan (soft delete).
+* Setor (`DEPOSIT`) dan tarik (`WITHDRAW`) dengan nominal + deskripsi + waktu; penarikan ditolak bila saldo tabungan tidak cukup. Riwayat mutasi per tabungan bisa difilter per periode.
+* Hapus transaksi tabungan: hanya pada periode berjalan, saldo tabungan dikembalikan; transaksi yang dihapus ditandai di riwayat.
+* Kartu Tabungan di Dashboard menampilkan saldo, total setoran/penarikan periode terpilih, serta aksi setor, tarik, riwayat mutasi, edit, dan hapus; ikut diringkas di report PDF (bagian **Tabungan**).
 
 ### Dark Mode
 
@@ -294,10 +319,12 @@ Saat **periode baru dimulai**, backend otomatis membuat report PDF untuk **perio
 * Isi PDF:
   * **Ringkasan Eksekutif** — total pengeluaran, jumlah transaksi, rata-rata per hari, kategori terbesar, ringkasan kondisi budget berupa butir-butir terpisah (saldo minus, saldo menipis, batas pengingat belum diatur, atau semua normal), dan 3–5 temuan utama;
   * **Rincian Pengeluaran** — agregasi per budget + kategori dan peringkat kategori dengan nominal, jumlah transaksi, dan persentase;
-  * **Ringkasan Budget** — ringkasan jumlah budget dengan saldo minus/nol atau lebih, total uang ditambahkan dan uang dipakai periode, lalu tabel: nama budget, saldo awal periode, uang yang ditambahkan periode, uang yang dipakai periode, sisa saldo akhir periode, dan kondisi budget (`Saldo Minus`/`Saldo Menipis`/`Saldo Tersedia`, dengan keterangan `Batas pengingat belum diatur` bila threshold tidak dikonfigurasi); budget minus diurutkan paling atas;
+  * **Ringkasan Budget** — ringkasan jumlah budget dengan saldo minus/nol atau lebih, total uang ditambahkan, total transfer budget, dan uang dipakai periode, lalu tabel: nama budget, saldo awal periode, uang yang ditambahkan periode, uang yang dipakai periode, transfer bersih selama periode, sisa saldo akhir periode, dan kondisi budget (`Saldo Minus`/`Saldo Menipis`/`Saldo Tersedia`, dengan keterangan `Batas pengingat belum diatur` bila threshold tidak dikonfigurasi); budget minus diurutkan paling atas;
+  * **Tabungan** — ringkasan total saldo tabungan, total setoran & penarikan periode, lalu tabel per tabungan: nama, saldo awal periode, setoran, penarikan, saldo akhir periode (disembunyikan bila tidak ada tabungan);
   * **Analisis Keuangan** — rekomendasi dan transaksi terbesar;
   * **Lampiran A: Daftar Transaksi** — seluruh transaksi periode (tanggal, nama, deskripsi, budget, kategori, nominal);
-  * **Lampiran B: Uang yang Ditambahkan** — seluruh top-up periode.
+  * **Lampiran B: Uang yang Ditambahkan** — seluruh top-up periode;
+  * **Lampiran Transfer Budget** — daftar transfer budget periode (tanggal, asal, tujuan, deskripsi, nominal; transfer terhapus ditandai).
 * Budget tanpa kategori adalah kondisi normal. Transaksi tanpa kategori tetap ditampilkan sebagai **"Tanpa Kategori"** di tabel agar total tetap akurat, tetapi tidak dijadikan temuan khusus, rekomendasi, atau section tersendiri.
 * Saldo awal periode sama dengan saldo akhir periode sebelumnya. Karena `budgets.balance` adalah saldo running yang dapat diedit dan tidak ada ledger riwayat saldo, saldo awal dan akhir periode direkonstruksi dari saldo tersimpan saat ini dan transaksi setelah cutoff; penyesuaian saldo manual tidak dapat dilacak. Sisa saldo akhir periode tidak menghitung top-up dan pengeluaran periode berikutnya. Budget utilization tidak tersedia karena tidak ada field limit budget; `alert_threshold` hanya peringatan saldo rendah.
 * Report memakai **HTML/CSS → PDF** via Flying Saucer + OpenPDF (open source) dan tetap memakai PDFBox untuk stempel nomor halaman; tabel header berulang antar halaman, nominal right-aligned, persentase, dan deskripsi panjang di-wrap.
@@ -530,7 +557,7 @@ Daftar id invoice per periode (untuk "Pakai Foto Periode Ini"). Dengan `scan=tru
 
 ### Idempotensi
 
-Semua endpoint `POST` (`/expenses`, `/expenses/batch`, `/expenses/{id}/photo`, `/topups`, `/budgets`, `/categories`, `/invoices`, `/voice-notes`) menerima header `Idempotency-Key` opsional. Key di-scope per endpoint (key yang sama di endpoint berbeda dianggap independen), disimpan **24 jam**, dan request ulang dengan key yang sama mengembalikan respons tersimpan (mencegah duplikat saat retry). Baris lama dibersihkan otomatis saat penyimpanan baru.
+Semua endpoint `POST` (`/expenses`, `/expenses/batch`, `/expenses/{id}/photo`, `/topups`, `/transfers`, `/savings`, `/savings/{id}/transactions`, `/budgets`, `/categories`, `/invoices`, `/voice-notes`) menerima header `Idempotency-Key` opsional. Key di-scope per endpoint (key yang sama di endpoint berbeda dianggap independen), disimpan **24 jam**, dan request ulang dengan key yang sama mengembalikan respons tersimpan (mencegah duplikat saat retry). Baris lama dibersihkan otomatis saat penyimpanan baru.
 
 ### GET /summary?period=YYYY-MON-MON
 
@@ -570,7 +597,54 @@ Menambah saldo budget.
 
 ### DELETE /topups/{id}
 
-Menghapus top-up dan mengurangi saldo budget sebesar nominal top-up. Hanya top-up pada periode berjalan yang boleh dihapus; top-up periode lain ditolak `409 Conflict`. `404` bila top-up tidak ditemukan.
+Menghapus top-up dan mengurangi saldo budget sebesar nominal top-up. Hanya top-up pada periode berjalan yang boleh dihapus; top-up periode lain ditolak `409 Conflict`. `404` bila top-up tidak ditemukan. Top-up di-soft-delete (`deleted_at`) dan tetap tampil sebagai riwayat dihapus.
+
+### GET /transfers
+
+Daftar riwayat transfer budget (termasuk yang sudah dihapus, dengan `deletedAt`).
+
+```json
+{
+  "success": true,
+  "data": {
+    "transfers": [
+      {
+        "id": "tr-abc123",
+        "dateTime": "2026-08-06 14:30",
+        "fromBudget": "Daily",
+        "toBudget": "Tabungan Rumah",
+        "amount": 100000,
+        "description": "Sisa budget",
+        "deletedAt": null
+      }
+    ]
+  }
+}
+```
+
+### POST /transfers
+
+Memindahkan saldo antar budget.
+
+```json
+{ "dateTime": "2026-08-06 14:30", "fromBudget": "Daily", "toBudget": "Weekly", "amount": 100000, "description": "Opsional" }
+```
+
+`dateTime` opsional (default waktu sekarang). Budget asal dan tujuan harus berbeda, nominal > 0. Respons `201 Created`. Mendukung `Idempotency-Key`.
+
+### DELETE /transfers/{id}
+
+Menghapus transfer (soft delete) dan mengembalikan saldo ke budget asal. Hanya transfer pada periode berjalan yang boleh dihapus; periode lain ditolak `409 Conflict`. `404` bila tidak ditemukan.
+
+### Savings endpoints
+
+* `GET /savings` — daftar tabungan aktif `{ id, name, balance }`.
+* `POST /savings` — body `{ name, balance? }`; saldo awal >= 0 (default 0), nama unik. Saldo awal > 0 tercatat sebagai transaksi `DEPOSIT` "Saldo awal". `201 Created`; mendukung `Idempotency-Key`.
+* `PUT /savings/{id}` — body `{ name, balance? }`; selisih saldo dicatat sebagai transaksi penyesuaian.
+* `DELETE /savings/{id}` — soft delete tabungan (`is_active = FALSE`).
+* `GET /savings/{id}/transactions?period=YYYY-MON-MON` — riwayat mutasi tabungan (termasuk yang dihapus dengan `deletedAt`).
+* `POST /savings/{id}/transactions` — body `{ type: "DEPOSIT"|"WITHDRAW", amount, dateTime?, description? }`; nominal > 0, penarikan ditolak (`409 Conflict`) bila saldo kurang. `201 Created`; mendukung `Idempotency-Key`.
+* `DELETE /savings/{id}/transactions/{transactionId}` — menghapus mutasi (soft delete) dan mengembalikan saldo; hanya untuk periode berjalan (`409 Conflict` untuk periode lain).
 
 ### POST /budgets
 
@@ -703,7 +777,8 @@ Untuk **produksi**, `docker-compose.prod.yml` memakai MySQL VPS dan image backen
 * User dapat mencatat pengeluaran (dengan/ tanpa foto invoice).
 * User dapat melihat saldo per budget dan menambah saldo (top-up).
 * User dapat mengelola budget (tambah/edit/hapus).
-* User dapat melihat riwayat per periode, filter budget & kategori multi-select, sort, edit, hapus, dan lihat foto.
+* User dapat melihat riwayat per periode, filter budget & kategori multi-select, sort, edit, hapus, lihat foto, dan export CSV/Excel.
+* User dapat transfer saldo antar budget dan mengelola tabungan terpisah (setor/tarik/riwayat).
 * User dapat mencatat pengeluaran dengan rekaman suara, mereview hasil AI, dan memutar kembali rekamannya dari Riwayat.
 * Data tersimpan di MySQL.
 * Aplikasi dapat dijalankan dengan Docker Compose.
@@ -715,7 +790,7 @@ Untuk **produksi**, `docker-compose.prod.yml` memakai MySQL VPS dan image backen
 * Multi-user / akun per pengguna
 * Login berbasis username/password (v1 memakai satu shared access code)
 * Grafik detail
-* Export PDF/Excel manual (report PDF otomatis per periode sudah tersedia)
+* Export PDF manual (report PDF otomatis per periode sudah tersedia; export CSV/Excel pengeluaran per periode sudah tersedia)
 * Notifikasi via WhatsApp (email sudah ada; WhatsApp bisa ditambahkan via Twilio/Meta Cloud API bila diperlukan)
 
 Catatan: kategori/tag, PWA/offline, dan konversi mata uang asing sudah diimplementasikan meski tidak ada di draft awal; fitur tersebut termasuk dalam scope v1.
@@ -726,6 +801,5 @@ Catatan: kategori/tag, PWA/offline, dan konversi mata uang asing sudah diimpleme
 
 * Authentication & multi-user
 * Grafik tren yang lebih detail
-* Export CSV/Excel
 * Ringkasan notifikasi harian/mingguan terjadwal
 * Notifikasi via WhatsApp (Twilio / Meta Cloud API)
