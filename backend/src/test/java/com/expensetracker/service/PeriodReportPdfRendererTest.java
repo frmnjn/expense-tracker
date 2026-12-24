@@ -2,6 +2,7 @@ package com.expensetracker.service;
 
 import com.expensetracker.data.ExpenseData;
 import com.expensetracker.model.BudgetOption;
+import com.expensetracker.model.BudgetTransferResponse;
 import com.expensetracker.model.CategoryOption;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportStatistics;
@@ -177,6 +178,43 @@ class PeriodReportPdfRendererTest {
     }
 
     @Test
+    void render_shouldShowTransferAppendixOnlyWhenTransfersExist() throws Exception {
+        PeriodReportData withoutTransfers = data(List.of(), List.of(),
+                List.of(new BudgetOption("Daily", 100_000, 0, null)));
+        byte[] pdfWithout = renderer.render(withoutTransfers,
+                PeriodReportCalculator.calculate(withoutTransfers));
+        try (PDDocument document = Loader.loadPDF(pdfWithout)) {
+            String text = new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+            assertFalse(text.contains("Lampiran C"));
+        }
+
+        List<BudgetTransferResponse> transfers = List.of(
+                new BudgetTransferResponse("tr1", "2026-10-10 09:00", "Daily", "Other", 50_000L, "Reallocate"),
+                new BudgetTransferResponse("tr2", "2026-10-11 09:00", "Other", "Daily", 2_000_000L, "Batal",
+                        "2026-10-12 08:00"));
+        List<BudgetOption> budgets = List.of(
+                new BudgetOption("Daily", 50_000, 0, null),
+                new BudgetOption("Other", 50_000, 0, null));
+        PeriodReportData data = new PeriodReportData("2026-SEP-OCT",
+                LocalDate.of(2026, 9, 25), LocalDate.of(2026, 10, 22),
+                LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
+                List.of(), List.of(), transfers, budgets, 0, 0, 0, 0);
+        PeriodReportStatistics stats = PeriodReportCalculator.calculate(data);
+
+        byte[] pdf = renderer.render(data, stats);
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            String text = new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+            assertTrue(text.contains("Lampiran C: Transfer Budget"));
+            assertTrue(text.contains("Transfer bersih selama periode"));
+            assertTrue(text.contains("Total transfer budget periode ini Rp50.000"));
+            assertTrue(text.contains("Reallocate"));
+            assertTrue(text.contains("Dihapus"));
+            assertTrue(text.contains("1 transfer berlabel Dihapus (total Rp2.000.000)"));
+            assertTrue(text.contains("Transfer Budget"));
+        }
+    }
+
+    @Test
     void render_shouldWarnWhenAllWarningThresholdsAreInactive() throws Exception {
         PeriodReportData data = data(List.of(), List.of(),
                 List.of(new BudgetOption("Daily", 100_000, 0, null)));
@@ -293,6 +331,7 @@ class PeriodReportPdfRendererTest {
                 "Asia/Jakarta",
                 expenses,
                 topUps,
+                List.of(),
                 budgets,
                 expenseTotal,
                 topUpTotal,

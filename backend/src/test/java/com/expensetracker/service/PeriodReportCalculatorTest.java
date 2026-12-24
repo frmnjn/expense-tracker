@@ -2,6 +2,7 @@ package com.expensetracker.service;
 
 import com.expensetracker.data.ExpenseData;
 import com.expensetracker.model.BudgetOption;
+import com.expensetracker.model.BudgetTransferResponse;
 import com.expensetracker.model.CategoryOption;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportStatistics;
@@ -98,7 +99,8 @@ class PeriodReportCalculatorTest {
 
         for (PeriodReportStatistics.BudgetStat budget : stats.budgets()) {
             assertEquals(budget.balance(),
-                    budget.openingBalance() + budget.topUps() - budget.expenses());
+                    budget.openingBalance() + budget.topUps() + budget.transfersIn()
+                            - budget.transfersOut() - budget.expenses());
         }
         assertEquals(budget(stats, "Zero").balance(), budget(stats, "Zero").openingBalance());
     }
@@ -204,6 +206,28 @@ class PeriodReportCalculatorTest {
     }
 
     @Test
+    void calculate_shouldAdjustOpeningBalanceForTransfersWithinPeriod() {
+        List<BudgetTransferResponse> transfers = List.of(
+                new BudgetTransferResponse("tr1", "2026-10-10 09:00", "Daily", "Other", 20_000L, "Reallocate"));
+        List<BudgetOption> budgets = List.of(
+                new BudgetOption("Daily", 80_000, 0, null),
+                new BudgetOption("Other", 20_000, 0, null));
+
+        PeriodReportData reportData = new PeriodReportData("2026-SEP-OCT", START, END,
+                LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
+                List.of(), List.of(), transfers, budgets, 0, 0, 0, 0);
+        PeriodReportStatistics stats = PeriodReportCalculator.calculate(reportData);
+
+        assertEquals(100_000, budget(stats, "Daily").openingBalance());
+        assertEquals(20_000, budget(stats, "Daily").transfersOut());
+        assertEquals(0, budget(stats, "Daily").transfersIn());
+        assertEquals(0, budget(stats, "Other").openingBalance());
+        assertEquals(20_000, budget(stats, "Other").transfersIn());
+        assertEquals(-20_000, budget(stats, "Daily").netChange());
+        assertEquals(20_000, budget(stats, "Other").netChange());
+    }
+
+    @Test
     void percentages_shouldRoundHalfUpAndHandleZeroTotal() {
         assertEquals(new BigDecimal("33.3"), PeriodReportCalculator.percent(1, 3));
         assertEquals(new BigDecimal("66.7"), PeriodReportCalculator.percent(2, 3));
@@ -235,6 +259,6 @@ class PeriodReportCalculatorTest {
                 .filter(java.util.Objects::nonNull).mapToLong(Long::longValue).sum();
         return new PeriodReportData("2026-SEP-OCT", START, END,
                 LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
-                expenses, topUps, budgets, expenseTotal, topUpTotal, databaseTotal, databaseCount);
+                expenses, topUps, List.of(), budgets, expenseTotal, topUpTotal, databaseTotal, databaseCount);
     }
 }

@@ -9,6 +9,8 @@ import { useOptions } from '../hooks/useOptions'
 import { useSelectedPeriod } from '../context/SelectedPeriodContext'
 import TopUpModal from '../components/TopUpModal'
 import TopUpHistoryModal from '../components/TopUpHistoryModal'
+import TransferModal from '../components/TransferModal'
+import TransferHistoryModal from '../components/TransferHistoryModal'
 import AddBudgetModal from '../components/AddBudgetModal'
 import EditBudgetModal from '../components/EditBudgetModal'
 import DeleteBudgetModal from '../components/DeleteBudgetModal'
@@ -20,6 +22,7 @@ import { SpendingTrend } from '../components/dashboard/SpendingTrend'
 import { SpendingByBudget } from '../components/dashboard/SpendingByBudget'
 import { FinancialInsights } from '../components/dashboard/FinancialInsights'
 import { TopUpHistory } from '../components/dashboard/TopUpHistory'
+import { TransferHistory } from '../components/dashboard/TransferHistory'
 import { previousPeriod, parsePeriodStart, elapsedDayCount } from '../utils/period'
 import { buildInsights } from '../utils/insights'
 
@@ -28,6 +31,8 @@ function DashboardPage() {
   const { data: options, isPending: optionsLoading, isError: optionsError } = useOptions()
   const [selectedTopUpBudget, setSelectedTopUpBudget] = useState<string | null>(null)
   const [selectedTopUpHistoryBudget, setSelectedTopUpHistoryBudget] = useState<string | null>(null)
+  const [selectedTransferBudget, setSelectedTransferBudget] = useState<string | null>(null)
+  const [selectedTransferHistoryBudget, setSelectedTransferHistoryBudget] = useState<string | null>(null)
   const [addBudgetOpened, setAddBudgetOpened] = useState(false)
   const [deleteBudgetName, setDeleteBudgetName] = useState<string | null>(null)
   const [manageCategoriesBudget, setManageCategoriesBudget] = useState<string | null>(null)
@@ -203,6 +208,8 @@ function DashboardPage() {
               onAddBudget={() => setAddBudgetOpened(true)}
               onTopUp={(name) => setSelectedTopUpBudget(name)}
               onHistory={(name) => setSelectedTopUpHistoryBudget(name)}
+              onTransfer={(name) => setSelectedTransferBudget(name)}
+              onTransferHistory={(name) => setSelectedTransferHistoryBudget(name)}
               onManageCategories={(name) => setManageCategoriesBudget(name)}
               onEdit={setEditBudget}
               onDelete={(name) => setDeleteBudgetName(name)}
@@ -220,6 +227,8 @@ function DashboardPage() {
 
         <TopUpHistory period={period} calendar={calendar} />
 
+        <TransferHistory period={period} calendar={calendar} />
+
         <TopUpModal
           opened={!!selectedTopUpBudget}
           budget={selectedTopUpBudget ?? ''}
@@ -232,6 +241,18 @@ function DashboardPage() {
           currentPeriod={periodsData?.currentPeriod ?? ''}
           calendar={calendar}
           onClose={() => setSelectedTopUpHistoryBudget(null)}
+        />
+        <TransferModal
+          opened={!!selectedTransferBudget}
+          fromBudget={selectedTransferBudget ?? ''}
+          onClose={() => setSelectedTransferBudget(null)}
+        />
+        <TransferHistoryModal
+          opened={!!selectedTransferHistoryBudget}
+          budget={selectedTransferHistoryBudget ?? ''}
+          currentPeriod={periodsData?.currentPeriod ?? ''}
+          calendar={calendar}
+          onClose={() => setSelectedTransferHistoryBudget(null)}
         />
         <AddBudgetModal opened={addBudgetOpened} onClose={() => setAddBudgetOpened(false)} />
         <EditBudgetModal

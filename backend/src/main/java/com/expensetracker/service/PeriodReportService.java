@@ -1,11 +1,13 @@
 package com.expensetracker.service;
 
 import com.expensetracker.data.BudgetRepository;
+import com.expensetracker.data.BudgetTransferRepository;
 import com.expensetracker.data.ExpenseData;
 import com.expensetracker.data.ExpenseRepository;
 import com.expensetracker.data.PeriodReportRepository;
 import com.expensetracker.data.TopUpRepository;
 import com.expensetracker.model.BudgetOption;
+import com.expensetracker.model.BudgetTransferResponse;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportResponse;
 import com.expensetracker.model.PeriodReportRegenerationResponse;
@@ -46,6 +48,7 @@ public class PeriodReportService {
     private final PeriodService periodService;
     private final ExpenseRepository expenseRepository;
     private final TopUpRepository topUpRepository;
+    private final BudgetTransferRepository budgetTransferRepository;
     private final BudgetRepository budgetRepository;
     private final PeriodReportRepository periodReportRepository;
     private final PeriodReportPdfRenderer renderer;
@@ -59,6 +62,7 @@ public class PeriodReportService {
     public PeriodReportService(PeriodService periodService,
                                ExpenseRepository expenseRepository,
                                TopUpRepository topUpRepository,
+                               BudgetTransferRepository budgetTransferRepository,
                                BudgetRepository budgetRepository,
                                PeriodReportRepository periodReportRepository,
                                PeriodReportPdfRenderer renderer,
@@ -70,6 +74,7 @@ public class PeriodReportService {
         this.periodService = periodService;
         this.expenseRepository = expenseRepository;
         this.topUpRepository = topUpRepository;
+        this.budgetTransferRepository = budgetTransferRepository;
         this.budgetRepository = budgetRepository;
         this.periodReportRepository = periodReportRepository;
         this.renderer = renderer;
@@ -191,6 +196,8 @@ public class PeriodReportService {
         List<ExpenseData> expenses = expenseRepository.getExpenses(period);
         List<TopUpResponse> topUps = topUpRepository.findByDateRange(
                 start.atStartOfDay(), nextStart.atStartOfDay());
+        List<BudgetTransferResponse> transfers = budgetTransferRepository.findByDateRange(
+                start.atStartOfDay(), nextStart.atStartOfDay());
         long expenseTotal = expenses.stream().mapToLong(ExpenseData::amount).sum();
         long topUpTotal = topUps.stream()
                 .filter(topUp -> topUp.deletedAt() == null)
@@ -208,6 +215,7 @@ public class PeriodReportService {
                 clock.getZone().getId(),
                 expenses,
                 topUps,
+                transfers,
                 budgets,
                 expenseTotal,
                 topUpTotal,

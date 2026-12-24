@@ -14,6 +14,7 @@ public record PeriodReportData(
         String timeZone,
         List<ExpenseData> expenses,
         List<TopUpResponse> topUps,
+        List<BudgetTransferResponse> transfers,
         List<BudgetOption> budgets,
         long expenseTotal,
         long topUpTotal,

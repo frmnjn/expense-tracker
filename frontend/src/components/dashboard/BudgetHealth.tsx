@@ -11,6 +11,7 @@ import {
 } from '@mantine/core'
 import {
   IconAlertTriangle,
+  IconArrowsExchange,
   IconClipboardList,
   IconDots,
   IconPencil,
@@ -38,6 +39,8 @@ export function BudgetHealth({
   onAddBudget,
   onTopUp,
   onHistory,
+  onTransfer,
+  onTransferHistory,
   onManageCategories,
   onEdit,
   onDelete,
@@ -49,6 +52,8 @@ export function BudgetHealth({
   onAddBudget: () => void
   onTopUp: (name: string) => void
   onHistory: (name: string) => void
+  onTransfer: (name: string) => void
+  onTransferHistory: (name: string) => void
   onManageCategories: (name: string) => void
   onEdit: (budget: { name: string; balance: number | undefined; alertThreshold: number | undefined; description: string | undefined }) => void
   onDelete: (name: string) => void
@@ -141,6 +146,12 @@ export function BudgetHealth({
                       </Menu.Item>
                       <Menu.Item leftSection={<IconClipboardList size={16} />} onClick={() => onHistory(b.name)}>
                         Riwayat top-up
+                      </Menu.Item>
+                      <Menu.Item leftSection={<IconArrowsExchange size={16} />} onClick={() => onTransfer(b.name)}>
+                        Transfer Saldo
+                      </Menu.Item>
+                      <Menu.Item leftSection={<IconClipboardList size={16} />} onClick={() => onTransferHistory(b.name)}>
+                        Riwayat transfer
                       </Menu.Item>
                       <Menu.Item leftSection={<IconTag size={16} />} onClick={() => onManageCategories(b.name)}>
                         Kelola Kategori

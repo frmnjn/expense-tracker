@@ -1,6 +1,7 @@
 package com.expensetracker.service;
 
 import com.expensetracker.data.ExpenseData;
+import com.expensetracker.model.BudgetTransferResponse;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportStatistics;
 import com.expensetracker.model.PeriodReportStatistics.BudgetCategoryTotal;
@@ -113,18 +114,33 @@ public final class PeriodReportCalculator {
             topUpsByBudget.merge(topUp.budget(), amount, Long::sum);
         }
 
+        Map<String, Long> transfersInByBudget = new LinkedHashMap<>();
+        Map<String, Long> transfersOutByBudget = new LinkedHashMap<>();
+        for (BudgetTransferResponse transfer : data.transfers()) {
+            if (transfer.deletedAt() != null) {
+                continue;
+            }
+            long amount = transfer.amount() == null ? 0 : transfer.amount();
+            transfersOutByBudget.merge(transfer.fromBudget(), amount, Long::sum);
+            transfersInByBudget.merge(transfer.toBudget(), amount, Long::sum);
+        }
+
         List<BudgetStat> budgetStats = data.budgets().stream()
                 .map(budget -> {
                     long topUps = topUpsByBudget.getOrDefault(budget.name(), 0L);
                     long expenses = expenseByBudget.getOrDefault(budget.name(), 0L);
                     int count = countByBudget.getOrDefault(budget.name(), 0);
+                    long transfersIn = transfersInByBudget.getOrDefault(budget.name(), 0L);
+                    long transfersOut = transfersOutByBudget.getOrDefault(budget.name(), 0L);
                     return new BudgetStat(
                             budget.name(),
-                            budget.balance() - topUps + expenses,
+                            budget.balance() - topUps + expenses - transfersIn + transfersOut,
                             topUps,
+                            transfersIn,
+                            transfersOut,
                             expenses,
                             count,
-                            topUps - expenses,
+                            topUps - expenses + transfersIn - transfersOut,
                             budget.balance(),
                             budget.alertThreshold(),
                             budgetStatus(budget.balance(), budget.alertThreshold()));

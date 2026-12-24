@@ -6,6 +6,8 @@ import type {
   ApiResponse,
   BatchExpenseRequest,
   BudgetCreateRequest,
+  BudgetTransferRequest,
+  BudgetTransfersResponse,
   BudgetUpdateRequest,
   CategoriesResponse,
   CategoryCreateRequest,
@@ -226,6 +228,23 @@ export async function createTopUp(request: TopUpRequest): Promise<ApiResponse<vo
 
 export async function deleteTopUp(id: string): Promise<ApiResponse<void>> {
   const response = await apiClient.delete<ApiResponse<void>>(`/topups/${encodeURIComponent(id)}`)
+  return response.data
+}
+
+export async function getTransfers(): Promise<BudgetTransfersResponse> {
+  const response = await apiClient.get<ApiResponse<BudgetTransfersResponse>>('/transfers')
+  return response.data.data ?? { transfers: [] }
+}
+
+export async function createTransfer(request: BudgetTransferRequest): Promise<ApiResponse<void>> {
+  const response = await apiClient.post<ApiResponse<void>>('/transfers', request, {
+    headers: { 'Idempotency-Key': newIdempotencyKey() },
+  })
+  return response.data
+}
+
+export async function deleteTransfer(id: string): Promise<ApiResponse<void>> {
+  const response = await apiClient.delete<ApiResponse<void>>(`/transfers/${encodeURIComponent(id)}`)
   return response.data
 }
 

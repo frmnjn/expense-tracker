@@ -127,6 +127,28 @@ export interface TopUpRequest {
   description?: string
 }
 
+export interface BudgetTransfer {
+  id: string
+  dateTime: string
+  fromBudget: string
+  toBudget: string
+  amount: number
+  description?: string
+  deletedAt?: string | null
+}
+
+export interface BudgetTransfersResponse {
+  transfers: BudgetTransfer[]
+}
+
+export interface BudgetTransferRequest {
+  dateTime?: string
+  fromBudget: string
+  toBudget: string
+  amount: number
+  description?: string
+}
+
 export interface TrendPoint {
   period: string
   total: number

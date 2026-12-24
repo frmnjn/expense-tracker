@@ -43,10 +43,14 @@ public class BudgetRepository {
                         + "b.balance - COALESCE((SELECT SUM(t.amount) FROM top_ups t "
                         + "WHERE t.budget_id = b.id AND t.deleted_at IS NULL AND t.date_time >= ?), 0) "
                         + "+ COALESCE((SELECT SUM(e.amount) FROM expenses e "
-                        + "WHERE e.budget_id = b.id AND e.deleted = FALSE AND e.date_time >= ?), 0) AS balance, "
+                        + "WHERE e.budget_id = b.id AND e.deleted = FALSE AND e.date_time >= ?), 0) "
+                        + "+ COALESCE((SELECT SUM(tr.amount) FROM budget_transfers tr "
+                        + "WHERE tr.from_budget_id = b.id AND tr.deleted_at IS NULL AND tr.date_time >= ?), 0) "
+                        + "- COALESCE((SELECT SUM(tr.amount) FROM budget_transfers tr "
+                        + "WHERE tr.to_budget_id = b.id AND tr.deleted_at IS NULL AND tr.date_time >= ?), 0) AS balance, "
                         + "b.alert_threshold, b.description FROM budgets b "
                         + "WHERE b.is_active = TRUE ORDER BY b.name",
-                cutoff, cutoff);
+                cutoff, cutoff, cutoff, cutoff);
     }
 
     private List<BudgetOption> queryOptions(String sql, Object... args) {

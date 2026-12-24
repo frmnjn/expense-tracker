@@ -1,6 +1,8 @@
 package com.expensetracker.service;
 
 import com.expensetracker.data.BudgetRepository;
+import com.expensetracker.data.BudgetTransferData;
+import com.expensetracker.data.BudgetTransferRepository;
 import com.expensetracker.data.CategoryData;
 import com.expensetracker.data.CategoryRepository;
 import com.expensetracker.data.ExpenseData;
@@ -13,6 +15,8 @@ import com.expensetracker.model.BatchExpenseItem;
 import com.expensetracker.model.BatchExpenseRequest;
 import com.expensetracker.model.BudgetCreateRequest;
 import com.expensetracker.model.BudgetSummary;
+import com.expensetracker.model.BudgetTransferRequest;
+import com.expensetracker.model.BudgetTransfersResponse;
 import com.expensetracker.model.BudgetUpdateRequest;
 import com.expensetracker.model.CategoryCreateRequest;
 import com.expensetracker.model.CategoryOption;
@@ -53,6 +57,7 @@ public class ExpenseService {
     private final CategoryRepository categoryRepository;
     private final ExpenseRepository expenseRepository;
     private final TopUpRepository topUpRepository;
+    private final BudgetTransferRepository budgetTransferRepository;
     private final InvoiceService invoiceService;
     private final VoiceNoteService voiceNoteService;
     private final NotificationService notificationService;
@@ -62,6 +67,7 @@ public class ExpenseService {
                           CategoryRepository categoryRepository,
                           ExpenseRepository expenseRepository,
                           TopUpRepository topUpRepository,
+                          BudgetTransferRepository budgetTransferRepository,
                           InvoiceService invoiceService,
                           VoiceNoteService voiceNoteService,
                           NotificationService notificationService,
@@ -70,6 +76,7 @@ public class ExpenseService {
         this.categoryRepository = categoryRepository;
         this.expenseRepository = expenseRepository;
         this.topUpRepository = topUpRepository;
+        this.budgetTransferRepository = budgetTransferRepository;
         this.invoiceService = invoiceService;
         this.voiceNoteService = voiceNoteService;
         this.notificationService = notificationService;
@@ -494,6 +501,66 @@ public class ExpenseService {
         }
         budgetRepository.adjustBalance(topUp.budgetName(), -topUp.amount());
         topUpRepository.softDeleteById(id, LocalDateTime.now());
+    }
+
+    public BudgetTransfersResponse getTransfers() {
+        return new BudgetTransfersResponse(budgetTransferRepository.getTransfers());
+    }
+
+    @Transactional
+    public void createTransfer(BudgetTransferRequest request) {
+        if (request.fromBudget() == null || request.fromBudget().isBlank()) {
+            throw new ValidationException("From budget is required");
+        }
+        if (request.toBudget() == null || request.toBudget().isBlank()) {
+            throw new ValidationException("To budget is required");
+        }
+        if (request.fromBudget().equals(request.toBudget())) {
+            throw new ValidationException("From and to budget must be different");
+        }
+        if (request.amount() == null) {
+            throw new ValidationException("Amount is required");
+        }
+        if (request.amount() <= 0) {
+            throw new ValidationException("Amount must be greater than 0");
+        }
+        if (request.description() != null && request.description().length() > 255) {
+            throw new ValidationException("Description must be at most 255 characters");
+        }
+        String dateTime = request.dateTime();
+        if (dateTime == null || dateTime.isBlank()) {
+            dateTime = LocalDateTime.now().format(PeriodSheetName.FORMATTER);
+        } else {
+            try {
+                PeriodSheetName.parseLenient(dateTime);
+            } catch (DateTimeParseException e) {
+                throw new ValidationException("DateTime must be in yyyy-MM-dd HH:mm format");
+            }
+        }
+        Long fromBudgetId = requireBudgetId(request.fromBudget());
+        Long toBudgetId = requireBudgetId(request.toBudget());
+        budgetTransferRepository.insert(
+                UUID.randomUUID().toString(),
+                PeriodSheetName.parseLenient(dateTime),
+                fromBudgetId,
+                toBudgetId,
+                request.amount(),
+                request.description());
+        budgetRepository.adjustBalance(request.fromBudget(), -request.amount());
+        budgetRepository.adjustBalance(request.toBudget(), request.amount());
+    }
+
+    @Transactional
+    public void deleteTransfer(String id) {
+        BudgetTransferData transfer = budgetTransferRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Transfer not found"));
+        String transferPeriod = periodService.forDate(transfer.dateTime().toLocalDate());
+        if (!transferPeriod.equals(periodService.currentPeriod())) {
+            throw new ConflictException("Transfer can only be deleted in the current period");
+        }
+        budgetRepository.adjustBalance(transfer.fromBudgetName(), transfer.amount());
+        budgetRepository.adjustBalance(transfer.toBudgetName(), -transfer.amount());
+        budgetTransferRepository.softDeleteById(id, LocalDateTime.now());
     }
 
     @Transactional

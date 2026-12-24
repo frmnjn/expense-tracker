@@ -1,6 +1,7 @@
 package com.expensetracker.service;
 
 import com.expensetracker.data.BudgetRepository;
+import com.expensetracker.data.BudgetTransferRepository;
 import com.expensetracker.data.ExpenseData;
 import com.expensetracker.data.ExpenseRepository;
 import com.expensetracker.data.PeriodReportRepository;
@@ -52,6 +53,8 @@ class PeriodReportServiceTest {
     @Mock
     private TopUpRepository topUpRepository;
     @Mock
+    private BudgetTransferRepository budgetTransferRepository;
+    @Mock
     private BudgetRepository budgetRepository;
     @Mock
     private PeriodReportRepository periodReportRepository;
@@ -69,7 +72,8 @@ class PeriodReportServiceTest {
     void setUp() {
         when(periodService.calendar()).thenReturn(new PaydayCalendar(Map.of()));
         Clock clock = Clock.fixed(Instant.parse("2026-10-22T17:30:00Z"), ZoneId.of("Asia/Jakarta"));
-        service = new PeriodReportService(periodService, expenseRepository, topUpRepository, budgetRepository,
+        service = new PeriodReportService(periodService, expenseRepository, topUpRepository,
+                budgetTransferRepository, budgetRepository,
                 periodReportRepository, renderer, notificationService, clock, tempDir.toString(), true, 1);
     }
 

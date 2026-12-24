@@ -1,6 +1,7 @@
 package com.expensetracker.service;
 
 import com.expensetracker.data.ExpenseData;
+import com.expensetracker.model.BudgetTransferResponse;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportStatistics;
 import com.expensetracker.model.PeriodReportStatistics.BudgetCategoryTotal;
@@ -78,10 +79,10 @@ public class PeriodReportPdfRenderer {
                 .append(".budget-table { table-layout: fixed; }")
                 .append(".budget-table th { white-space: normal; }")
                 .append(".budget-table tr { page-break-inside: avoid; }")
-                .append(".col-budget-name { width: 18%; }")
-                .append(".col-budget-opening { width: 15%; }")
-                .append(".col-budget-amount { width: 16%; }")
-                .append(".col-budget-status { width: 19%; }")
+                .append(".col-budget-name { width: 16%; }")
+                .append(".col-budget-opening { width: 14%; }")
+                .append(".col-budget-amount { width: 13%; }")
+                .append(".col-budget-status { width: 17%; }")
                 .append(".date { white-space: nowrap; }")
                 .append(".col-date { width: 17%; }")
                 .append(".col-budget { width: 15%; }")
@@ -96,6 +97,7 @@ public class PeriodReportPdfRenderer {
         appendInsights(html, stats);
         appendTransactions(html, data, stats);
         appendTopUps(html, data, stats);
+        appendTransfers(html, data);
 
         html.append("</body></html>");
         return html.toString();
@@ -207,38 +209,48 @@ public class PeriodReportPdfRenderer {
         long negative = stats.budgets().stream().filter(b -> b.status() == BudgetStatus.NEGATIVE).count();
         long nonNegative = stats.budgets().size() - negative;
 
+        long totalTransfers = stats.budgets().stream().mapToLong(BudgetStat::transfersIn).sum();
+
         html.append("<div class=\"keep\"><table class=\"summary-grid\">")
                 .append(summaryRow("Budget dengan saldo minus", String.valueOf(negative)))
                 .append(summaryRow("Budget dengan saldo nol atau lebih", String.valueOf(nonNegative)))
                 .append(summaryRow("Total uang ditambahkan periode ini",
                         ReportFormat.rupiah(stats.topUpTotal())))
                 .append(summaryRow("Total uang dipakai periode ini",
-                        ReportFormat.rupiah(stats.expenseTotal())))
-                .append("</table></div>");
+                        ReportFormat.rupiah(stats.expenseTotal())));
+        if (totalTransfers > 0) {
+            html.append(summaryRow("Total transfer budget periode ini",
+                    ReportFormat.rupiah(totalTransfers)));
+        }
+        html.append("</table></div>");
 
         html.append("<p class=\"note\"><strong>Cara membaca angka:</strong> ")
                 .append("<strong>Saldo awal periode</strong> adalah saldo budget pada awal periode, sama dengan ")
                 .append("saldo akhir periode sebelumnya. <strong>Uang yang ditambahkan</strong> adalah dana yang ")
                 .append("dialokasikan ke budget tersebut selama periode laporan, bukan pengeluaran atau ")
                 .append("pemasukan. <strong>Uang yang dipakai</strong> adalah pengeluaran dari budget tersebut selama ")
-                .append("periode laporan. <strong>Sisa saldo akhir periode</strong> adalah saldo budget pada hari ")
+                .append("periode laporan. <strong>Transfer bersih</strong> adalah selisih transfer budget masuk dan ")
+                .append("keluar selama periode laporan. <strong>Sisa saldo akhir periode</strong> adalah saldo budget pada hari ")
                 .append("terakhir periode, sebelum transaksi periode berikutnya. Dengan begitu: ")
-                .append("saldo awal + uang ditambahkan - uang dipakai = saldo akhir periode. ")
+                .append("saldo awal + uang ditambahkan + transfer bersih - uang dipakai = saldo akhir periode. ")
                 .append("Penyesuaian saldo manual tidak dapat dilacak. ")
                 .append("Saldo bertanda minus berarti budget sudah melewati saldo yang tersedia.</p>");
 
         html.append("<table class=\"budget-table\"><thead><tr><th class=\"col-budget-name\">Nama budget</th>")
                 .append("<th class=\"amount col-budget-opening\">Saldo awal periode</th>")
                 .append("<th class=\"amount col-budget-amount\">Uang yang ditambahkan selama periode</th>")
+                .append("<th class=\"amount col-budget-amount\">Transfer bersih selama periode</th>")
                 .append("<th class=\"amount col-budget-amount\">Uang yang dipakai selama periode</th>")
                 .append("<th class=\"amount col-budget-amount\">Sisa saldo akhir periode</th>")
                 .append("<th class=\"col-budget-status\">Kondisi budget</th></tr></thead><tbody>");
         for (BudgetStat budget : stats.budgets()) {
+            long netTransfer = budget.transfersIn() - budget.transfersOut();
             html.append("<tr><td>").append(h(budget.budget())).append("</td>")
                     .append("<td class=\"amount")
                     .append(budget.openingBalance() < 0 ? " negative" : "")
                     .append("\">").append(h(ReportFormat.rupiah(budget.openingBalance()))).append("</td>")
                     .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(budget.topUps()))).append("</td>")
+                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(netTransfer))).append("</td>")
                     .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(budget.expenses()))).append("</td>")
                     .append("<td class=\"amount")
                     .append(budget.balance() < 0 ? " negative" : "")
@@ -336,6 +348,51 @@ public class PeriodReportPdfRenderer {
         if (deletedCount > 0) {
             html.append("<p class=\"note\">").append(deletedCount)
                     .append(" top-up berlabel Dihapus (total ")
+                    .append(h(ReportFormat.rupiah(deletedTotal)))
+                    .append(") tidak dihitung dalam total maupun laporan keuangan periode ini.</p>");
+        }
+    }
+
+    private void appendTransfers(StringBuilder html, PeriodReportData data) {
+        if (data.transfers().isEmpty()) {
+            return;
+        }
+        html.append("<h2>Lampiran C: Transfer Budget</h2>");
+        html.append("<table><thead><tr><th class=\"col-date\">Tanggal</th><th>Dari Budget</th>")
+                .append("<th>Ke Budget</th><th class=\"amount col-amount\">Nominal</th>")
+                .append("<th>Deskripsi</th></tr></thead><tbody>");
+        int deletedCount = 0;
+        long deletedTotal = 0;
+        long activeTotal = 0;
+        for (BudgetTransferResponse transfer : data.transfers()) {
+            boolean deleted = transfer.deletedAt() != null;
+            long amount = transfer.amount() == null ? 0 : transfer.amount();
+            if (deleted) {
+                deletedCount++;
+                deletedTotal += amount;
+            } else {
+                activeTotal += amount;
+            }
+            html.append("<tr").append(deleted ? " class=\"deleted\"" : "").append("><td class=\"date\">")
+                    .append(nowrap(ReportFormat.expenseDateTime(transfer.dateTime()))).append("</td>")
+                    .append("<td>").append(h(transfer.fromBudget())).append("</td>")
+                    .append("<td>").append(h(transfer.toBudget())).append("</td>")
+                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(amount))).append("</td>")
+                    .append("<td>");
+            if (deleted) {
+                html.append("<span class=\"deleted-label\">Dihapus</span> ")
+                        .append(transfer.deletedAt()).append(" ");
+            }
+            html.append(h(transfer.description())).append("</td></tr>");
+        }
+        html.append("<tr><td colspan=\"3\"><strong>Total</strong></td><td class=\"amount\"><strong>")
+                .append(h(ReportFormat.rupiah(activeTotal))).append("</strong></td><td></td></tr>")
+                .append("</tbody></table>");
+        html.append("<p class=\"note\">Transfer budget hanya memindahkan saldo antar budget, "
+                + "bukan pengeluaran atau pemasukan.</p>");
+        if (deletedCount > 0) {
+            html.append("<p class=\"note\">").append(deletedCount)
+                    .append(" transfer berlabel Dihapus (total ")
                     .append(h(ReportFormat.rupiah(deletedTotal)))
                     .append(") tidak dihitung dalam total maupun laporan keuangan periode ini.</p>");
         }

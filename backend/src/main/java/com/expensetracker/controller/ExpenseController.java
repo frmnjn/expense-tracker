@@ -3,6 +3,7 @@ package com.expensetracker.controller;
 import com.expensetracker.model.ApiResponse;
 import com.expensetracker.model.BatchExpenseRequest;
 import com.expensetracker.model.BudgetCreateRequest;
+import com.expensetracker.model.BudgetTransferRequest;
 import com.expensetracker.model.BudgetUpdateRequest;
 import com.expensetracker.model.CategoryCreateRequest;
 import com.expensetracker.model.CategoryUpdateRequest;
@@ -382,6 +383,64 @@ public class ExpenseController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
         } catch (Exception e) {
             LOGGER.error("internal error deleting top up", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Internal server error"));
+        }
+    }
+
+    @GetMapping("/transfers")
+    public ResponseEntity<ApiResponse> getTransfers() {
+        try {
+            return ResponseEntity.ok(ApiResponse.ok(expenseService.getTransfers()));
+        } catch (Exception e) {
+            LOGGER.error("internal error getting transfers", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Internal server error"));
+        }
+    }
+
+    @PostMapping("/transfers")
+    public ResponseEntity<ApiResponse> createTransfer(@RequestBody BudgetTransferRequest request,
+                                                      @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        Optional<ApiResponse> cached = idempotencyService.begin("transfers", idempotencyKey);
+        if (cached.isPresent()) {
+            return ResponseEntity.ok(cached.get());
+        }
+        try {
+            expenseService.createTransfer(request);
+            ApiResponse response = ApiResponse.ok();
+            idempotencyService.complete("transfers", idempotencyKey, response);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (NotFoundException e) {
+            idempotencyService.abort("transfers", idempotencyKey);
+            LOGGER.warn("response error: status={} message={}", HttpStatus.NOT_FOUND.value(), e.getMessage());
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
+        } catch (ValidationException e) {
+            idempotencyService.abort("transfers", idempotencyKey);
+            LOGGER.warn("response error: status={} message={}", HttpStatus.BAD_REQUEST.value(), e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            idempotencyService.abort("transfers", idempotencyKey);
+            LOGGER.error("internal error creating transfer", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Internal server error"));
+        }
+    }
+
+    @DeleteMapping("/transfers/{id}")
+    public ResponseEntity<ApiResponse> deleteTransfer(@PathVariable String id) {
+        try {
+            expenseService.deleteTransfer(id);
+            return ResponseEntity.ok(ApiResponse.ok());
+        } catch (NotFoundException e) {
+            LOGGER.warn("response error: status={} message={}", HttpStatus.NOT_FOUND.value(), e.getMessage());
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
+        } catch (ConflictException e) {
+            LOGGER.warn("response error: status={} message={}", HttpStatus.CONFLICT.value(), e.getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            LOGGER.error("internal error deleting transfer", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ApiResponse.error("Internal server error"));
         }

@@ -1,6 +1,8 @@
 package com.expensetracker.service;
 
 import com.expensetracker.data.BudgetRepository;
+import com.expensetracker.data.BudgetTransferData;
+import com.expensetracker.data.BudgetTransferRepository;
 import com.expensetracker.data.CategoryData;
 import com.expensetracker.data.CategoryRepository;
 import com.expensetracker.data.ExpenseData;
@@ -13,6 +15,7 @@ import com.expensetracker.data.VoiceNoteData;
 import com.expensetracker.model.BatchExpenseItem;
 import com.expensetracker.model.BatchExpenseRequest;
 import com.expensetracker.model.BudgetCreateRequest;
+import com.expensetracker.model.BudgetTransferRequest;
 import com.expensetracker.model.BudgetUpdateRequest;
 import com.expensetracker.model.CategoryCreateRequest;
 import com.expensetracker.model.CategoryUpdateRequest;
@@ -60,6 +63,8 @@ class ExpenseServiceTest {
     @Mock
     private TopUpRepository topUpRepository;
     @Mock
+    private BudgetTransferRepository budgetTransferRepository;
+    @Mock
     private InvoiceService invoiceService;
     @Mock
     private VoiceNoteService voiceNoteService;
@@ -76,7 +81,7 @@ class ExpenseServiceTest {
     @BeforeEach
     void setUp() {
         expenseService = new ExpenseService(budgetRepository, categoryRepository, expenseRepository, topUpRepository,
-                invoiceService, voiceNoteService, notificationService,
+                budgetTransferRepository, invoiceService, voiceNoteService, notificationService,
                 new PeriodService(paydayOverrideRepository, FIXED_CLOCK));
     }
 
@@ -371,6 +376,72 @@ class ExpenseServiceTest {
                 () -> expenseService.deleteTopUp("missing"));
         assertEquals("Top-up not found", ex.getMessage());
         verify(topUpRepository, never()).softDeleteById(anyString(), any(LocalDateTime.class));
+    }
+
+    @Test
+    void createTransfer_validRequest_shouldInsertAndMoveBalance() {
+        when(budgetRepository.findIdByName("Daily")).thenReturn(1L);
+        when(budgetRepository.findIdByName("Household")).thenReturn(2L);
+
+        assertDoesNotThrow(() -> expenseService.createTransfer(
+                new BudgetTransferRequest("2026-10-24 10:00", "Daily", "Household", 50000L, "Reallocate")));
+
+        verify(budgetTransferRepository).insert(anyString(), eq(LocalDateTime.of(2026, 10, 24, 10, 0)),
+                eq(1L), eq(2L), eq(50000L), eq("Reallocate"));
+        verify(budgetRepository).adjustBalance("Daily", -50000L);
+        verify(budgetRepository).adjustBalance("Household", 50000L);
+    }
+
+    @Test
+    void createTransfer_sameBudget_shouldReject() {
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> expenseService.createTransfer(
+                        new BudgetTransferRequest(null, "Daily", "Daily", 50000L, null)));
+        assertEquals("From and to budget must be different", ex.getMessage());
+        verify(budgetTransferRepository, never()).insert(anyString(), any(), anyLong(), anyLong(), anyLong(), any());
+        verify(budgetRepository, never()).adjustBalance(anyString(), anyLong());
+    }
+
+    @Test
+    void createTransfer_zeroAmount_shouldReject() {
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> expenseService.createTransfer(
+                        new BudgetTransferRequest(null, "Daily", "Household", 0L, null)));
+        assertEquals("Amount must be greater than 0", ex.getMessage());
+    }
+
+    @Test
+    void createTransfer_missingBudget_shouldReject() {
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> expenseService.createTransfer(
+                        new BudgetTransferRequest(null, "", "Household", 50000L, null)));
+        assertEquals("From budget is required", ex.getMessage());
+    }
+
+    @Test
+    void deleteTransfer_currentPeriod_shouldRestoreBalancesAndDelete() {
+        when(budgetTransferRepository.findById("tr1"))
+                .thenReturn(Optional.of(new BudgetTransferData("tr1", "Daily", "Household", 50000L,
+                        LocalDateTime.of(2026, 10, 24, 10, 0))));
+
+        assertDoesNotThrow(() -> expenseService.deleteTransfer("tr1"));
+
+        verify(budgetRepository).adjustBalance("Daily", 50000L);
+        verify(budgetRepository).adjustBalance("Household", -50000L);
+        verify(budgetTransferRepository).softDeleteById(eq("tr1"), any(LocalDateTime.class));
+    }
+
+    @Test
+    void deleteTransfer_pastPeriod_shouldReject() {
+        when(budgetTransferRepository.findById("tr1"))
+                .thenReturn(Optional.of(new BudgetTransferData("tr1", "Daily", "Household", 50000L,
+                        LocalDateTime.of(2026, 8, 7, 10, 0))));
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> expenseService.deleteTransfer("tr1"));
+        assertEquals("Transfer can only be deleted in the current period", ex.getMessage());
+        verify(budgetTransferRepository, never()).softDeleteById(anyString(), any(LocalDateTime.class));
+        verify(budgetRepository, never()).adjustBalance(anyString(), anyLong());
     }
 
     @Test

@@ -12,9 +12,10 @@
 #   3. tag image backend sebelumnya ke rollback-<timestamp>
 #   4. build image backend JVM (backend/Dockerfile) -> expense-tracker-backend-jvm:latest
 #   5. docker compose -f docker-compose.prod.yml up -d --build
-#   6. health gate /ready dengan retry
-#   7. bersihkan dangling image
-#   8. housekeeping tag rollback: hapus yang lebih tua dari KEEP_ROLLBACK_DAYS
+#   6. reload nginx host (bila ada) agar proxy memakai IP container terbaru
+#   7. health gate /ready dengan retry
+#   8. bersihkan dangling image
+#   9. housekeeping tag rollback: hapus yang lebih tua dari KEEP_ROLLBACK_DAYS
 #      atau melebihi KEEP_ROLLBACKS terbaru
 #
 # Variabel opsional:
@@ -63,7 +64,7 @@ if [ ! -f backend/.env ]; then
     exit 1
 fi
 
-echo "==> [1/8] validasi compose produksi"
+echo "==> [1/9] validasi compose produksi"
 docker compose -f "${COMPOSE_FILE}" config >/dev/null
 
 if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -74,14 +75,14 @@ if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/n
     fi
 fi
 
-echo "==> [2/8] backup database"
+echo "==> [2/9] backup database"
 if [ "${SKIP_BACKUP:-0}" = "1" ]; then
     echo "    dilewati (SKIP_BACKUP=1)"
 else
     "${SCRIPT_DIR}/scripts/backup_mysql.sh"
 fi
 
-echo "==> [3/8] tag image rollback"
+echo "==> [3/9] tag image rollback"
 PREV_IMAGE_ID="$(docker image inspect "${IMAGE}" --format '{{.Id}}' 2>/dev/null || true)"
 ROLLBACK_TAG=""
 if [ -n "${PREV_IMAGE_ID}" ]; then
@@ -92,13 +93,25 @@ else
     echo "    belum ada image ${IMAGE}, rollback tag dilewati"
 fi
 
-echo "==> [4/8] build image backend JVM (${IMAGE})"
+echo "==> [4/9] build image backend JVM (${IMAGE})"
 docker build -f backend/Dockerfile -t "${IMAGE}" backend/
 
-echo "==> [5/8] docker compose -f ${COMPOSE_FILE} up -d --build"
+echo "==> [5/9] docker compose -f ${COMPOSE_FILE} up -d --build"
 docker compose -f "${COMPOSE_FILE}" up -d --build
 
-echo "==> [6/8] health gate /ready"
+echo "==> [6/9] reload nginx host (bila ada)"
+if docker ps --format '{{.Names}}' | grep -qx 'nginx'; then
+    if docker exec nginx nginx -t >/dev/null 2>&1; then
+        docker exec nginx nginx -s reload
+        echo "    nginx direload"
+    else
+        echo "    PERINGATAN: konfigurasi nginx tidak valid, reload dilewati" >&2
+    fi
+else
+    echo "    container nginx tidak ditemukan, dilewati"
+fi
+
+echo "==> [7/9] health gate /ready"
 for i in $(seq 1 30); do
     if docker compose -f "${COMPOSE_FILE}" exec -T backend \
         curl -fsS http://localhost:8080/ready >/dev/null 2>&1; then
@@ -113,10 +126,10 @@ for i in $(seq 1 30); do
     sleep 2
 done
 
-echo "==> [7/8] bersihkan dangling image"
+echo "==> [8/9] bersihkan dangling image"
 docker image prune -f || true
 
-echo "==> [8/8] housekeeping tag rollback (maks ${KEEP_ROLLBACK_DAYS} hari, simpan ${KEEP_ROLLBACKS} terbaru)"
+echo "==> [9/9] housekeeping tag rollback (maks ${KEEP_ROLLBACK_DAYS} hari, simpan ${KEEP_ROLLBACKS} terbaru)"
 mapfile -t ROLLBACK_TAGS < <(
     docker images "${IMAGE_REPO}" --format '{{.Tag}}' \
         | grep '^rollback-' \

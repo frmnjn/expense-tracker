@@ -1,5 +1,6 @@
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import type {
+  BudgetTransfersResponse,
   CategoriesResponse,
   Expense,
   ExpensesResponse,
@@ -24,6 +25,7 @@ interface DemoData {
   expensesByPeriod: Record<string, Expense[]>
   summaryByPeriod: Record<string, SummaryResponse>
   topUps: TopUpsResponse['topUps']
+  transfers?: BudgetTransfersResponse['transfers']
   invoices: Array<InvoicesResponse['invoices'][number] & { period: string }>
   invoiceDetails: Record<string, InvoiceDetail>
   voiceNotes: Array<VoiceNotesResponse['voiceNotes'][number] & { period: string }>
@@ -168,6 +170,9 @@ export async function demoAdapter(config: InternalAxiosRequestConfig): Promise<A
   }
   if (path === '/topups') {
     return response(config, { topUps: data.topUps } satisfies TopUpsResponse)
+  }
+  if (path === '/transfers') {
+    return response(config, { transfers: data.transfers ?? [] } satisfies BudgetTransfersResponse)
   }
   if (path === '/categories') {
     return response(config, findBudgetCategories(data, params.get('budget') ?? ''))

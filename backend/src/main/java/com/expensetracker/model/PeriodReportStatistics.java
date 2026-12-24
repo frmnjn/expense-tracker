@@ -46,6 +46,8 @@ public record PeriodReportStatistics(
             String budget,
             long openingBalance,
             long topUps,
+            long transfersIn,
+            long transfersOut,
             long expenses,
             int count,
             long netChange,
