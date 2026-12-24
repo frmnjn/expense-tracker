@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ActionIcon, Button, Group, Menu, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Paper, Progress, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import {
   IconBuildingBank,
   IconClipboardList,
@@ -61,6 +61,26 @@ function SavingsCard({
       <Text size="sm" fw={600} mt={4}>
         {formatCurrency(item.balance)}
       </Text>
+      {item.target != null && item.target > 0 && (() => {
+        const percent = Math.min(100, Math.round((item.balance / item.target) * 100))
+        const reached = item.balance >= item.target
+        return (
+          <Stack gap={2} mt={4}>
+            <Progress
+              value={percent}
+              color={reached ? 'green' : 'blue'}
+              size="sm"
+              radius="xl"
+              aria-label={`Progress target ${item.name}`}
+            />
+            <Text size="xs" c="dimmed">
+              {reached
+                ? `Tercapai · ${formatCurrency(item.balance)} / ${formatCurrency(item.target)}`
+                : `${percent}% · ${formatCurrency(item.balance)} / ${formatCurrency(item.target)}`}
+            </Text>
+          </Stack>
+        )
+      })()}
       {(deposit > 0 || withdraw > 0) && (
         <Group gap={6} mt={2} wrap="wrap">
           {deposit > 0 && (

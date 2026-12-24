@@ -270,6 +270,7 @@ export interface Savings {
   id: number
   name: string
   balance: number
+  target?: number | null
 }
 
 export interface SavingsListResponse {
@@ -279,6 +280,7 @@ export interface SavingsListResponse {
 export interface SavingsRequest {
   name: string
   balance?: number
+  target?: number | null
 }
 
 export interface SavingsTransaction {

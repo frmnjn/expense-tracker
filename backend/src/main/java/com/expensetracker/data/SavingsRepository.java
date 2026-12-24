@@ -33,9 +33,9 @@ public class SavingsRepository {
 
     public List<SavingsResponse> findActive() {
         return jdbcTemplate.query(
-                "SELECT id, name, balance FROM savings WHERE is_active = TRUE ORDER BY name",
+                "SELECT id, name, balance, target FROM savings WHERE is_active = TRUE ORDER BY name",
                 (rs, rowNum) -> new SavingsResponse(
-                        rs.getLong("id"), rs.getString("name"), rs.getLong("balance")));
+                        rs.getLong("id"), rs.getString("name"), rs.getLong("balance"), readTarget(rs)));
     }
 
     /**
@@ -46,7 +46,7 @@ public class SavingsRepository {
     public List<SavingsResponse> findAt(LocalDateTime cutoffExclusive) {
         String cutoff = cutoffExclusive.format(SQL_DATE_TIME);
         return jdbcTemplate.query(
-                "SELECT s.id, s.name, s.balance "
+                "SELECT s.id, s.name, s.target, s.balance "
                         + "- COALESCE((SELECT SUM(t.amount) FROM savings_transactions t "
                         + "WHERE t.savings_id = s.id AND t.deleted_at IS NULL "
                         + "AND t.type = 'DEPOSIT' AND t.date_time >= ?), 0) "
@@ -55,7 +55,7 @@ public class SavingsRepository {
                         + "AND t.type = 'WITHDRAW' AND t.date_time >= ?), 0) AS balance "
                         + "FROM savings s ORDER BY s.name",
                 (rs, rowNum) -> new SavingsResponse(
-                        rs.getLong("id"), rs.getString("name"), rs.getLong("balance")),
+                        rs.getLong("id"), rs.getString("name"), rs.getLong("balance"), readTarget(rs)),
                 cutoff, cutoff);
     }
 
@@ -66,15 +66,16 @@ public class SavingsRepository {
                 id).stream().findFirst();
     }
 
-    public long create(String name, long balance) {
+    public long create(String name, long balance, Long target) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         try {
             jdbcTemplate.update(connection -> {
                 PreparedStatement statement = connection.prepareStatement(
-                        "INSERT INTO savings (name, balance, is_active) VALUES (?, ?, TRUE)",
+                        "INSERT INTO savings (name, balance, target, is_active) VALUES (?, ?, ?, TRUE)",
                         Statement.RETURN_GENERATED_KEYS);
                 statement.setString(1, name);
                 statement.setLong(2, balance);
+                statement.setObject(3, target);
                 return statement;
             }, keyHolder);
         } catch (DuplicateKeyException e) {
@@ -95,6 +96,12 @@ public class SavingsRepository {
         } catch (DuplicateKeyException e) {
             throw new IllegalStateException("Savings already exists: " + name, e);
         }
+    }
+
+    public void updateTarget(long id, Long target) {
+        jdbcTemplate.update(
+                "UPDATE savings SET target = ? WHERE id = ? AND is_active = TRUE",
+                target, id);
     }
 
     public void increaseBalance(long id, long amount) {
@@ -181,6 +188,10 @@ public class SavingsRepository {
                         + "ORDER BY st.date_time ASC, st.created_at ASC",
                 this::mapTransaction,
                 from, toExclusive);
+    }
+
+    private static Long readTarget(ResultSet rs) throws SQLException {
+        return rs.getObject("target", Long.class);
     }
 
     private SavingsData mapSavings(ResultSet rs) throws SQLException {

@@ -42,9 +42,10 @@ public class SavingsService {
         if (balance < 0) {
             throw new ValidationException("Balance must be greater than or equal to 0");
         }
+        Long target = normalizeTarget(request.target());
         long id;
         try {
-            id = savingsRepository.create(name, balance);
+            id = savingsRepository.create(name, balance, target);
         } catch (IllegalStateException e) {
             throw new ConflictException("Savings already exists");
         }
@@ -59,6 +60,7 @@ public class SavingsService {
         SavingsData existing = savingsRepository.findActiveById(id)
                 .orElseThrow(() -> new NotFoundException("Savings not found"));
         String name = requireName(request.name());
+        Long target = normalizeTarget(request.target());
         try {
             if (!savingsRepository.updateName(id, name)) {
                 throw new NotFoundException("Savings not found");
@@ -66,6 +68,7 @@ public class SavingsService {
         } catch (IllegalStateException e) {
             throw new ConflictException("Savings already exists");
         }
+        savingsRepository.updateTarget(id, target);
         if (request.balance() != null) {
             long newBalance = request.balance();
             if (newBalance < 0) {
@@ -170,6 +173,16 @@ public class SavingsService {
             throw new ValidationException("Type must be DEPOSIT or WITHDRAW");
         }
         return value;
+    }
+
+    private static Long normalizeTarget(Long target) {
+        if (target == null) {
+            return null;
+        }
+        if (target < 0) {
+            throw new ValidationException("Target must be greater than or equal to 0");
+        }
+        return target == 0 ? null : target;
     }
 
     private static long requireAmount(Long amount) {

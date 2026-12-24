@@ -1,0 +1,1 @@
+ALTER TABLE savings ADD COLUMN target BIGINT NULL;

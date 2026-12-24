@@ -41,7 +41,7 @@ class SavingsServiceTest {
 
     @Test
     void createSavings_withInitialBalance_shouldRecordDeposit() {
-        when(savingsRepository.create("Dana Darurat", 100_000)).thenReturn(1L);
+        when(savingsRepository.create("Dana Darurat", 100_000, null)).thenReturn(1L);
         when(periodService.forDate(any())).thenReturn("2026-NOV-DEC");
         when(periodService.periodStart(any())).thenReturn(LocalDate.of(2026, 11, 25));
 
@@ -54,7 +54,7 @@ class SavingsServiceTest {
 
     @Test
     void createSavings_zeroBalance_shouldNotRecordTransaction() {
-        when(savingsRepository.create("Liburan", 0)).thenReturn(2L);
+        when(savingsRepository.create("Liburan", 0, null)).thenReturn(2L);
 
         service.createSavings(new SavingsRequest("Liburan", null));
 
@@ -138,5 +138,43 @@ class SavingsServiceTest {
         verify(savingsRepository).insertTransaction(
                 anyString(), eq(1L), any(LocalDateTime.class), eq("2026-NOV-DEC"),
                 eq(LocalDate.of(2026, 11, 25)), eq("DEPOSIT"), eq(10_000L), eq("Penyesuaian saldo"));
+        verify(savingsRepository).updateTarget(1L, null);
+    }
+
+    @Test
+    void createSavings_withTarget_shouldStoreTarget() {
+        when(savingsRepository.create("Dana Darurat", 0, 1_000_000L)).thenReturn(3L);
+
+        service.createSavings(new SavingsRequest("Dana Darurat", null, 1_000_000L));
+
+        verify(savingsRepository).create("Dana Darurat", 0, 1_000_000L);
+    }
+
+    @Test
+    void createSavings_zeroTarget_shouldStoreNull() {
+        when(savingsRepository.create("Liburan", 0, null)).thenReturn(4L);
+
+        service.createSavings(new SavingsRequest("Liburan", null, 0L));
+
+        verify(savingsRepository).create("Liburan", 0, null);
+    }
+
+    @Test
+    void createSavings_negativeTarget_shouldValidationError() {
+        assertThrows(ValidationException.class, () -> service.createSavings(
+                new SavingsRequest("Liburan", null, -1L)));
+
+        verify(savingsRepository, never()).create(anyString(), anyLong(), any());
+    }
+
+    @Test
+    void updateSavings_targetChange_shouldUpdateTarget() {
+        when(savingsRepository.findActiveById(1L))
+                .thenReturn(Optional.of(new SavingsData(1L, "Dana Darurat", 50_000, true)));
+        when(savingsRepository.updateName(1L, "Dana Darurat")).thenReturn(true);
+
+        service.updateSavings(1L, new SavingsRequest("Dana Darurat", null, 500_000L));
+
+        verify(savingsRepository).updateTarget(1L, 500_000L);
     }
 }

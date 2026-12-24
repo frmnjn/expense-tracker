@@ -92,7 +92,7 @@ Tabel:
 | `idempotency_keys` | `id_key` PK, `response_json`, `created_at` |
 | `top_ups` | `id` PK, `date_time`, `budget_id` FK→`budgets`, `amount`, `description` (TEXT), `deleted_at` (nullable) |
 | `budget_transfers` | `id` PK (UUID), `date_time`, `from_budget_id` FK→`budgets`, `to_budget_id` FK→`budgets`, `amount`, `description` (nullable), `deleted_at` (nullable) |
-| `savings` | `id` PK, `name` UNIQUE, `balance` (>= 0), `is_active`, `created_at` |
+| `savings` | `id` PK, `name` UNIQUE, `balance` (>= 0), `target` (nullable, 0/NULL = tanpa target), `is_active`, `created_at` |
 | `savings_transactions` | `id` PK (UUID), `savings_id` FK→`savings`, `date_time`, `period`, `period_start`, `type` (`DEPOSIT`/`WITHDRAW`), `amount` (> 0), `description` (nullable), `deleted_at` (nullable), `created_at` |
 
 Migration saat ini:
@@ -126,6 +126,7 @@ Migration saat ini:
 * `V27__soft_delete_top_ups.sql` — kolom `top_ups.deleted_at` (soft delete top-up).
 * `V28__budget_transfers.sql` — tabel `budget_transfers` (transfer saldo antar budget).
 * `V29__savings.sql` — tabel `savings` dan `savings_transactions` (tabungan terpisah dari budget).
+* `V30__savings_target.sql` — kolom `savings.target` (target nominal tabungan, nullable).
 
 Index yang ada: `budgets` PK(id) + UNIQUE(name); `expenses` PK(id), `budget_id` FK, `deleted`, `invoice_id`, `voice_note_id`, komposit `(period, deleted)`; `invoices` PK(id) + `period`; `voice_notes` PK(id) + `period` + `status`; `top_ups` PK(id) + `budget_id`; `budget_transfers` PK(id) + index `from_budget_id`, `to_budget_id`, `date_time`; `savings` PK(id) + UNIQUE(name); `savings_transactions` PK(id) + index `savings_id`, `period`, `date_time`; `idempotency_keys` PK(id_key) + `created_at`.
 
@@ -187,6 +188,7 @@ Detail teknis:
 * **Retry AI & fallback provider**: analisa di-retry untuk error transien (HTTP 429/5xx) memakai `ai.max-attempts`/`ai.retry-delay-ms` (default 5×, 2 detik), dengan jeda menghormati `Retry-After` provider (dibatasi `ai.retry-after-cap-ms`). Bila semua attempt Gemini habis, fallback **sekali** ke DeepSeek (`DEEPSEEK_API_KEY`, model `AI_DEEPSEEK_MODEL`). Invoice menyimpan `ai_provider` (GEMINI/DEEPSEEK) dan counter retry di-reset saat berpindah provider; frontend menampilkan label provider (mis. "Gemini retry 12×", "DeepSeek 1/1"). Untuk PDF, halaman pertama dirender ke PNG sebelum dikirim ke DeepSeek (DeepSeek tidak menerima PDF).
 * **Perlakuan pajak (PPN/PB1)**: prompt AI membedakan dua pola struk. **(A) inklusif** — harga item sudah termasuk pajak (ciri "Termasuk PPN"/"Sub Total (Termasuk PPN)", bagian bawah hanya rekap `DPP/PPN/BTKP/BKP`); PPN **tidak** dijadikan item dan baris rekap diabaikan. **(B) eksklusif** — baris pajak/service terpisah dan grand total = Σ item + pajak; PPN/PB1/service masuk sebagai item positif. Penentu: bila Σ harga item sudah sama dengan grand total → pola A; bila grand total = Σ item + pajak → pola B. Baris ringkasan (`Hemat Produk/Member`, `Total Hemat`, `Total Item`, `Pembayaran`, saldo, kembalian) diabaikan; diskon per-produk tetap item negatif.
 * Konfigurasi AI: `GEMINI_API_KEY`, `AI_MODEL` (default `gemini-3.5-flash-lite`), `AI_TIMEOUT`, `DEEPSEEK_API_KEY`, `AI_DEEPSEEK_MODEL` (default `deepseek-flash`), `AI_DEEPSEEK_BASE_URL`.
+* **Rate limit endpoint AI**: request pemicu AI (`POST /invoices`, `POST /invoices/{id}/retry`, `POST /voice-notes`, `POST /voice-notes/{id}/retry`, `POST /email-imports/{id}/retry`, `POST /email-imports/poll`) dibatasi per IP (fixed window, in-memory) setelah lolos access code; kelebihan → `429` + header `Retry-After`. Konfigurasi: `AI_RATE_LIMIT_ENABLED` (default true), `AI_RATE_LIMIT_MAX` (default 10), `AI_RATE_LIMIT_WINDOW_SECONDS` (default 60).
 
 ### Catat dengan Suara (`/voice`)
 
@@ -270,8 +272,9 @@ Detail teknis:
 ### Tabungan
 
 * Tabungan berdiri sendiri, **terpisah dari budget** (tidak mengurangi saldo budget).
-* Tambah tabungan (nama unik + saldo awal opsional; saldo awal > 0 tercatat sebagai transaksi setoran "Saldo awal").
-* Edit tabungan (nama + saldo; selisih saldo otomatis dicatat sebagai setoran/penarikan "Penyesuaian saldo").
+* Tambah tabungan (nama unik + saldo awal opsional + target opsional; saldo awal > 0 tercatat sebagai transaksi setoran "Saldo awal").
+* Target tabungan opsional (> 0; kosong/0 = tanpa target). Kartu tabungan menampilkan progress bar + persentase (`Rp saldo / Rp target`) atau label "Tercapai" bila saldo >= target.
+* Edit tabungan (nama + saldo + target; selisih saldo otomatis dicatat sebagai setoran/penarikan "Penyesuaian saldo").
 * Hapus tabungan (soft delete).
 * Setor (`DEPOSIT`) dan tarik (`WITHDRAW`) dengan nominal + deskripsi + waktu; penarikan ditolak bila saldo tabungan tidak cukup. Riwayat mutasi per tabungan bisa difilter per periode.
 * Hapus transaksi tabungan: hanya pada periode berjalan, saldo tabungan dikembalikan; transaksi yang dihapus ditandai di riwayat.
@@ -638,9 +641,9 @@ Menghapus transfer (soft delete) dan mengembalikan saldo ke budget asal. Hanya t
 
 ### Savings endpoints
 
-* `GET /savings` — daftar tabungan aktif `{ id, name, balance }`.
-* `POST /savings` — body `{ name, balance? }`; saldo awal >= 0 (default 0), nama unik. Saldo awal > 0 tercatat sebagai transaksi `DEPOSIT` "Saldo awal". `201 Created`; mendukung `Idempotency-Key`.
-* `PUT /savings/{id}` — body `{ name, balance? }`; selisih saldo dicatat sebagai transaksi penyesuaian.
+* `GET /savings` — daftar tabungan aktif `{ id, name, balance, target }` (`target` nullable).
+* `POST /savings` — body `{ name, balance?, target? }`; saldo awal >= 0 (default 0), target >= 0 (0/null = tanpa target), nama unik. Saldo awal > 0 tercatat sebagai transaksi `DEPOSIT` "Saldo awal". `201 Created`; mendukung `Idempotency-Key`.
+* `PUT /savings/{id}` — body `{ name, balance?, target? }`; selisih saldo dicatat sebagai transaksi penyesuaian; `target` menimpa target lama (null/0 menghapus target).
 * `DELETE /savings/{id}` — soft delete tabungan (`is_active = FALSE`).
 * `GET /savings/{id}/transactions?period=YYYY-MON-MON` — riwayat mutasi tabungan (termasuk yang dihapus dengan `deletedAt`).
 * `POST /savings/{id}/transactions` — body `{ type: "DEPOSIT"|"WITHDRAW", amount, dateTime?, description? }`; nominal > 0, penarikan ditolak (`409 Conflict`) bila saldo kurang. `201 Created`; mendukung `Idempotency-Key`.
@@ -724,6 +727,9 @@ GEMINI_API_KEY=AIza...            # untuk Scan Struk dengan AI
 AI_MODEL=gemini-3.5-flash-lite    # opsional, default; dipakai scan & inbox
 AI_VOICE_MODEL=gemini-3.5-flash-lite  # opsional, model khusus analisis voice note
 AI_TIMEOUT=60                     # opsional, detik
+AI_RATE_LIMIT_ENABLED=true        # opsional, rate limit endpoint AI per IP
+AI_RATE_LIMIT_MAX=10              # opsional, maks request per window per IP
+AI_RATE_LIMIT_WINDOW_SECONDS=60   # opsional, panjang window rate limit (detik)
 INBOX_ENABLED=true                # aktifkan baca email (default false)
 INBOX_HOST=imap.gmail.com         # opsional
 INBOX_PORT=993                    # opsional

@@ -20,19 +20,23 @@ function SavingsFormModal({
   const editing = savings !== null
   const [name, setName] = useState(savings?.name ?? '')
   const [balance, setBalance] = useState<string | number>(savings?.balance ?? '')
+  const [target, setTarget] = useState<string | number>(savings?.target ?? '')
 
   const pending = createSavings.isPending || updateSavings.isPending
   const problem = name.trim() === ''
     ? 'Nama tabungan wajib diisi.'
     : balance !== '' && Number(balance) < 0
       ? 'Saldo tidak boleh negatif.'
-      : null
+      : target !== '' && Number(target) < 0
+        ? 'Target tidak boleh negatif.'
+        : null
   const submitDisabled = !!problem || pending
 
   const handleSubmit = () => {
     const payload = {
       name: name.trim(),
       balance: balance === '' ? 0 : Number(balance),
+      target: target === '' || Number(target) === 0 ? null : Number(target),
     }
     const options = {
       onSuccess: () => {
@@ -71,6 +75,19 @@ function SavingsFormModal({
           thousandSeparator="."
           decimalSeparator=","
           description={editing ? 'Perubahan saldo dicatat sebagai mutasi penyesuaian.' : undefined}
+          size="md"
+        />
+        <NumberInput
+          label="Target (opsional)"
+          placeholder="Mis. 5000000"
+          value={target}
+          onChange={setTarget}
+          min={0}
+          allowNegative={false}
+          prefix="Rp"
+          thousandSeparator="."
+          decimalSeparator=","
+          description="Kosongkan bila tidak ada target. Progress tampil di kartu tabungan."
           size="md"
         />
         {problem && (
