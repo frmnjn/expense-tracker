@@ -61,6 +61,13 @@ async function capture(viewport, suffix, mobile) {
     hasTouch: mobile,
     serviceWorkers: 'block',
   })
+  await context.addInitScript(() => {
+    // Tutup tutorial otomatis agar screenshot menampilkan konten halaman.
+    localStorage.setItem(
+      'expense-tutorial-v1',
+      JSON.stringify(['/', '/catat', '/riwayat', '/scan', '/voice', '/inbox', '/dashboard', '/laporan']),
+    )
+  })
   const page = await context.newPage()
   page.on('pageerror', (error) => errors.push(`${suffix}: ${error.message}`))
 

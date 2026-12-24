@@ -60,7 +60,7 @@ ITEMS = {
 TOPUP_DESCRIPTIONS = ['Alokasi bulanan', 'Top up budget', 'Tambahan saldo']
 
 SAVINGS = [
-    (1, 'Dana Darurat', [
+    (1, 'Dana Darurat', 5_000_000, [
         (-210, 'DEPOSIT', 1_500_000, 'Saldo awal'),
         (-180, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
         (-150, 'DEPOSIT', 350_000, 'Sisihkan gaji'),
@@ -70,7 +70,7 @@ SAVINGS = [
         (-30, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
         (-5, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
     ]),
-    (2, 'Liburan', [
+    (2, 'Liburan', 3_000_000, [
         (-180, 'DEPOSIT', 500_000, 'Saldo awal'),
         (-150, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
         (-120, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
@@ -79,7 +79,7 @@ SAVINGS = [
         (-30, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
         (-20, 'WITHDRAW', 400_000, 'Tiket kereta'),
     ]),
-    (3, 'Gadget', [
+    (3, 'Gadget', 750_000, [
         (-100, 'DEPOSIT', 200_000, 'Saldo awal'),
         (-70, 'DEPOSIT', 200_000, 'Sisihkan gaji'),
         (-40, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
@@ -230,7 +230,7 @@ def build_data(days: int, seed: int) -> dict:
             })
 
     raw_savings_transactions = []
-    for savings_id, savings_name, entries in SAVINGS:
+    for savings_id, savings_name, _target, entries in SAVINGS:
         for offset, tx_type, amount, description in entries:
             value = today + datetime.timedelta(days=offset)
             raw_savings_transactions.append({
@@ -345,15 +345,15 @@ def build_data(days: int, seed: int) -> dict:
         reverse=True,
     )
 
-    savings_balances = {savings_id: 0 for savings_id, _name, _entries in SAVINGS}
+    savings_balances = {savings_id: 0 for savings_id, _name, _target, _entries in SAVINGS}
     for tx in raw_savings_transactions:
         if tx['type'] == 'DEPOSIT':
             savings_balances[tx['savingsId']] += tx['amount']
         else:
             savings_balances[tx['savingsId']] -= tx['amount']
     savings = [
-        {'id': savings_id, 'name': savings_name, 'balance': savings_balances[savings_id]}
-        for savings_id, savings_name, _entries in SAVINGS
+        {'id': savings_id, 'name': savings_name, 'balance': savings_balances[savings_id], 'target': target}
+        for savings_id, savings_name, target, _entries in SAVINGS
     ]
     savings_transactions = sorted(
         ({
@@ -729,13 +729,13 @@ def build_report_inputs(current: str, raw_expenses: list[dict], raw_topups: list
             if start <= topup['date'] <= end
         ]
         savings_at_end = []
-        for savings_id, savings_name, _entries in SAVINGS:
+        for savings_id, savings_name, target, _entries in SAVINGS:
             balance = 0
             for tx in raw_savings_transactions:
                 if tx['savingsId'] != savings_id or tx['date'] > end:
                     continue
                 balance += tx['amount'] if tx['type'] == 'DEPOSIT' else -tx['amount']
-            savings_at_end.append({'id': savings_id, 'name': savings_name, 'balance': balance})
+            savings_at_end.append({'id': savings_id, 'name': savings_name, 'balance': balance, 'target': target})
         savings_transactions = [
             {
                 'id': tx['id'],
