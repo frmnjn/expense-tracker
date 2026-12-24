@@ -39,6 +39,7 @@ class PeriodReportPdfRendererTest {
                         List.of(new CategoryOption(1L, "Eating Out", null)))));
         PeriodReportStatistics stats = PeriodReportCalculator.calculate(data);
 
+        String html = renderer.buildHtml(data, stats);
         byte[] pdf = renderer.render(data, stats);
 
         assertTrue(pdf.length > 1_000);
@@ -61,11 +62,15 @@ class PeriodReportPdfRendererTest {
             assertTrue(text.contains("-Rp1.000"));
             assertTrue(text.contains("Nasi padang & es teh"));
             assertTrue(text.contains("Tanpa Kategori"));
-            assertTrue(text.contains("Saldo awal periode"));
-            assertTrue(text.contains("Uang yang dipakai selama periode"));
-            assertTrue(text.contains("Uang yang ditambahkan selama periode"));
-            assertTrue(text.contains("Sisa saldo akhir periode"));
+            assertTrue(text.contains("Saldo awal"));
+            assertTrue(text.contains("ditambahkan"));
+            assertTrue(text.contains("dipakai"));
+            assertTrue(text.contains("Sisa saldo"));
             assertTrue(text.contains("Kondisi budget"));
+            assertTrue(html.contains(">Saldo awal periode</th>"));
+            assertTrue(html.contains(">Uang yang dipakai selama periode</th>"));
+            assertTrue(html.contains(">Uang yang ditambahkan selama periode</th>"));
+            assertTrue(html.contains(">Sisa saldo akhir periode</th>"));
             assertTrue(text.contains("Cara membaca angka"));
             assertTrue(text.contains("periode berikutnya"));
             assertTrue(text.contains("Penyesuaian saldo manual"));
@@ -133,10 +138,14 @@ class PeriodReportPdfRendererTest {
 
             int tableStart = text.indexOf("Nama budget");
             assertTrue(tableStart > 0);
-            int openingHeader = text.indexOf("Saldo awal periode", tableStart);
-            int addedHeader = text.indexOf("Uang yang ditambahkan selama periode", tableStart);
-            int usedHeader = text.indexOf("Uang yang dipakai selama periode", tableStart);
-            int endingHeader = text.indexOf("Sisa saldo akhir periode", tableStart);
+            String html = renderer.buildHtml(data, stats);
+            int tableHtmlStart = html.indexOf("<table class=\"budget-table\">");
+            assertTrue(tableHtmlStart > 0);
+            int openingHeader = html.indexOf(">Saldo awal periode</th>", tableHtmlStart);
+            int addedHeader = html.indexOf(">Uang yang ditambahkan selama periode</th>", tableHtmlStart);
+            int usedHeader = html.indexOf(">Uang yang dipakai selama periode</th>", tableHtmlStart);
+            int endingHeader = html.indexOf(">Sisa saldo akhir periode</th>", tableHtmlStart);
+            assertTrue(openingHeader > 0);
             assertTrue(openingHeader < addedHeader);
             assertTrue(addedHeader < usedHeader);
             assertTrue(usedHeader < endingHeader);
