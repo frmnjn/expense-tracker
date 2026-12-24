@@ -9,6 +9,7 @@ import {
   Group,
   Image,
   LoadingOverlay,
+  Menu,
   Modal,
   NumberInput,
   Paper,
@@ -22,6 +23,9 @@ import {
 import { useMediaQuery } from '@mantine/hooks'
 import { DateTimePicker } from '@mantine/dates'
 import {
+  IconDownload,
+  IconFileSpreadsheet,
+  IconFileText,
   IconFileTypePdf,
   IconPhoto,
   IconMicrophone,
@@ -48,6 +52,7 @@ import { getPhotoUrl } from '../services/expense'
 import { getVoiceNoteAudioUrl } from '../services/voiceNotes'
 import { formatCurrency } from '../utils/currency'
 import { getErrorMessage } from '../utils/error'
+import { exportExpensesCsv, exportExpensesXlsx } from '../utils/exportExpenses'
 import type { Expense } from '../types/expense'
 
 const DATE_TIME_FORMAT = 'YYYY-MM-DD HH:mm'
@@ -202,6 +207,16 @@ function HistoryPage() {
   const deleteExpense = useDeleteExpense()
   const toast = useToast()
 
+  const handleExport = (format: 'csv' | 'xlsx') => {
+    if (!period || visibleExpenses.length === 0) return
+    if (format === 'csv') {
+      exportExpensesCsv(visibleExpenses, period)
+    } else {
+      exportExpensesXlsx(visibleExpenses, period)
+    }
+    toast.success(`${visibleExpenses.length} pengeluaran diekspor`, { title: 'Berhasil' })
+  }
+
   const handleDelete = () => {
     if (!deleting) return
     deleteExpense.mutate(deleting.id, {
@@ -232,16 +247,46 @@ function HistoryPage() {
           title="Riwayat Pengeluaran"
           subtitle="Lihat dan kelola semua pengeluaran kamu."
           right={
-            <Select
-              w={{ base: '100%', sm: 190 }}
-              placeholder={periodsLoading ? 'Memuat...' : 'Pilih periode'}
-              data={periods}
-              value={period}
-              onChange={setPeriod}
-              searchable
-              size="sm"
-              aria-label="Periode"
-            />
+            <Group gap="xs" wrap="nowrap" w={{ base: '100%', sm: 'auto' }}>
+              <Select
+                style={{ flex: 1 }}
+                w={{ base: 'auto', sm: 190 }}
+                placeholder={periodsLoading ? 'Memuat...' : 'Pilih periode'}
+                data={periods}
+                value={period}
+                onChange={setPeriod}
+                searchable
+                size="sm"
+                aria-label="Periode"
+              />
+              <Menu position="bottom-end" shadow="md" width={200}>
+                <Menu.Target>
+                  <Button
+                    variant="light"
+                    size="sm"
+                    leftSection={<IconDownload size={16} />}
+                    disabled={!period || visibleExpenses.length === 0 || expensesLoading}
+                    style={{ flexShrink: 0 }}
+                  >
+                    Export
+                  </Button>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item
+                    leftSection={<IconFileText size={16} />}
+                    onClick={() => handleExport('csv')}
+                  >
+                    CSV (.csv)
+                  </Menu.Item>
+                  <Menu.Item
+                    leftSection={<IconFileSpreadsheet size={16} />}
+                    onClick={() => handleExport('xlsx')}
+                  >
+                    Excel (.xlsx)
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            </Group>
           }
         />
 
