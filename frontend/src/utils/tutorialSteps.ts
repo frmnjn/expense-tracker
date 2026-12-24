@@ -98,6 +98,10 @@ export const tutorials: Record<string, Tutorial> = {
         body: 'Dari kartu budget kamu bisa menambah budget, top up saldo, mengatur kategori, edit, atau hapus. Warna indikator menunjukkan kesehatan pemakaian budget.',
       },
       {
+        title: 'Tabungan',
+        body: 'Catat setoran dan penarikan tabungan di bagian Tabungan. Saldo tabungan terpisah dari budget dan ikut diringkas di report PDF periode.',
+      },
+      {
         title: 'Tren, insight, dan laporan',
         body: 'Grafik tren dan insight membantu melihat pola belanja. Tombol Laporan membuka report PDF, dan Atur Gajian menyesuaikan periode dengan tanggal gajian.',
       },

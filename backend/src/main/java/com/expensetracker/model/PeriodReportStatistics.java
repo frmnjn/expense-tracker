@@ -14,6 +14,10 @@ public record PeriodReportStatistics(
         List<CategoryTotal> categories,
         List<BudgetCategoryTotal> budgetCategories,
         List<BudgetStat> budgets,
+        List<SavingsStat> savings,
+        long savingsTotal,
+        long savingsDepositTotal,
+        long savingsWithdrawalTotal,
         List<ExpenseData> largestTransactions,
         List<String> observations,
         List<String> recommendations,
@@ -54,6 +58,14 @@ public record PeriodReportStatistics(
             long balance,
             long alertThreshold,
             BudgetStatus status) {
+    }
+
+    public record SavingsStat(
+            String savings,
+            long openingBalance,
+            long deposits,
+            long withdrawals,
+            long balance) {
     }
 
     public record Integrity(

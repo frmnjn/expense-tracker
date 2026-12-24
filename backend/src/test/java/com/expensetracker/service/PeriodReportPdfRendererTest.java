@@ -6,6 +6,8 @@ import com.expensetracker.model.BudgetTransferResponse;
 import com.expensetracker.model.CategoryOption;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportStatistics;
+import com.expensetracker.model.SavingsResponse;
+import com.expensetracker.model.SavingsTransactionResponse;
 import com.expensetracker.model.TopUpResponse;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -198,7 +200,7 @@ class PeriodReportPdfRendererTest {
         PeriodReportData data = new PeriodReportData("2026-SEP-OCT",
                 LocalDate.of(2026, 9, 25), LocalDate.of(2026, 10, 22),
                 LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
-                List.of(), List.of(), transfers, budgets, 0, 0, 0, 0);
+                List.of(), List.of(), transfers, budgets, List.of(), List.of(), 0, 0, 0, 0);
         PeriodReportStatistics stats = PeriodReportCalculator.calculate(data);
 
         byte[] pdf = renderer.render(data, stats);
@@ -211,6 +213,32 @@ class PeriodReportPdfRendererTest {
             assertTrue(text.contains("Dihapus"));
             assertTrue(text.contains("1 transfer berlabel Dihapus (total Rp2.000.000)"));
             assertTrue(text.contains("Transfer Budget"));
+        }
+    }
+
+    @Test
+    void render_shouldIncludeSavingsSectionAndLedgerAppendix() throws Exception {
+        List<SavingsResponse> savings = List.of(new SavingsResponse(1L, "Dana Darurat", 170_000));
+        List<SavingsTransactionResponse> transactions = List.of(
+                new SavingsTransactionResponse("t1", "2026-10-01 09:00", "Dana Darurat", "DEPOSIT", 100_000L, "Awal"),
+                new SavingsTransactionResponse("t2", "2026-10-05 09:00", "Dana Darurat", "WITHDRAW", 30_000L, "Pakai"));
+        PeriodReportData data = new PeriodReportData("2026-SEP-OCT",
+                LocalDate.of(2026, 9, 25), LocalDate.of(2026, 10, 22),
+                LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
+                List.of(), List.of(), List.of(), List.of(), savings, transactions, 0, 0, 0, 0);
+        PeriodReportStatistics stats = PeriodReportCalculator.calculate(data);
+
+        byte[] pdf = renderer.render(data, stats);
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            String text = new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+            assertTrue(text.contains("Total saldo tabungan akhir periode"));
+            assertTrue(text.contains("Dana Darurat"));
+            assertTrue(text.contains("Tabungan"));
+            assertTrue(text.contains("Lampiran D: Mutasi Tabungan"));
+            assertTrue(text.contains("Setoran"));
+            assertTrue(text.contains("Penarikan"));
+            assertTrue(text.contains("Total setoran"));
+            assertTrue(text.contains("Total penarikan"));
         }
     }
 
@@ -333,6 +361,8 @@ class PeriodReportPdfRendererTest {
                 topUps,
                 List.of(),
                 budgets,
+                List.of(),
+                List.of(),
                 expenseTotal,
                 topUpTotal,
                 expenseTotal,

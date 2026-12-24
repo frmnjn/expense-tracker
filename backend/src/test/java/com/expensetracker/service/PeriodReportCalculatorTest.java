@@ -6,6 +6,8 @@ import com.expensetracker.model.BudgetTransferResponse;
 import com.expensetracker.model.CategoryOption;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportStatistics;
+import com.expensetracker.model.SavingsResponse;
+import com.expensetracker.model.SavingsTransactionResponse;
 import com.expensetracker.model.PeriodReportStatistics.BudgetStatus;
 import com.expensetracker.model.PeriodReportStatistics.Integrity;
 import com.expensetracker.model.TopUpResponse;
@@ -215,7 +217,7 @@ class PeriodReportCalculatorTest {
 
         PeriodReportData reportData = new PeriodReportData("2026-SEP-OCT", START, END,
                 LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
-                List.of(), List.of(), transfers, budgets, 0, 0, 0, 0);
+                List.of(), List.of(), transfers, budgets, List.of(), List.of(), 0, 0, 0, 0);
         PeriodReportStatistics stats = PeriodReportCalculator.calculate(reportData);
 
         assertEquals(100_000, budget(stats, "Daily").openingBalance());
@@ -225,6 +227,32 @@ class PeriodReportCalculatorTest {
         assertEquals(20_000, budget(stats, "Other").transfersIn());
         assertEquals(-20_000, budget(stats, "Daily").netChange());
         assertEquals(20_000, budget(stats, "Other").netChange());
+    }
+
+    @Test
+    void calculate_shouldComputeSavingsOpeningClosingAndIgnoreDeletedTransactions() {
+        List<SavingsResponse> savings = List.of(
+                new SavingsResponse(1L, "Dana Darurat", 170_000),
+                new SavingsResponse(2L, "Liburan", 50_000));
+        List<SavingsTransactionResponse> transactions = List.of(
+                new SavingsTransactionResponse("t1", "2026-10-01 09:00", "Dana Darurat", "DEPOSIT", 100_000L, "Awal"),
+                new SavingsTransactionResponse("t2", "2026-10-05 09:00", "Dana Darurat", "WITHDRAW", 30_000L, "Pakai"),
+                new SavingsTransactionResponse("t3", "2026-10-06 09:00", "Dana Darurat", "DEPOSIT", 999_000L, "Batal", "2026-10-07 08:00"));
+        PeriodReportData reportData = new PeriodReportData("2026-SEP-OCT", START, END,
+                LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
+                List.of(), List.of(), List.of(), List.of(), savings, transactions, 0, 0, 0, 0);
+
+        PeriodReportStatistics stats = PeriodReportCalculator.calculate(reportData);
+
+        PeriodReportStatistics.SavingsStat dana = stats.savings().stream()
+                .filter(item -> item.savings().equals("Dana Darurat")).findFirst().orElseThrow();
+        assertEquals(100_000, dana.openingBalance());
+        assertEquals(100_000, dana.deposits());
+        assertEquals(30_000, dana.withdrawals());
+        assertEquals(170_000, dana.balance());
+        assertEquals(220_000, stats.savingsTotal());
+        assertEquals(100_000, stats.savingsDepositTotal());
+        assertEquals(30_000, stats.savingsWithdrawalTotal());
     }
 
     @Test
@@ -259,6 +287,6 @@ class PeriodReportCalculatorTest {
                 .filter(java.util.Objects::nonNull).mapToLong(Long::longValue).sum();
         return new PeriodReportData("2026-SEP-OCT", START, END,
                 LocalDateTime.of(2026, 10, 23, 0, 5), "Asia/Jakarta",
-                expenses, topUps, List.of(), budgets, expenseTotal, topUpTotal, databaseTotal, databaseCount);
+                expenses, topUps, List.of(), budgets, List.of(), List.of(), expenseTotal, topUpTotal, databaseTotal, databaseCount);
     }
 }

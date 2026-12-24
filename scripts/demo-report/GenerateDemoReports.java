@@ -2,6 +2,8 @@ import com.expensetracker.data.ExpenseData;
 import com.expensetracker.model.BudgetOption;
 import com.expensetracker.model.PeriodReportData;
 import com.expensetracker.model.PeriodReportStatistics;
+import com.expensetracker.model.SavingsResponse;
+import com.expensetracker.model.SavingsTransactionResponse;
 import com.expensetracker.model.TopUpResponse;
 import com.expensetracker.service.PeriodReportCalculator;
 import com.expensetracker.service.PeriodReportPdfRenderer;
@@ -56,6 +58,10 @@ public class GenerateDemoReports {
                     input.path("topUps"), new TypeReference<List<TopUpResponse>>() {});
             List<BudgetOption> budgets = mapper.convertValue(
                     input.path("budgets"), new TypeReference<List<BudgetOption>>() {});
+            List<SavingsResponse> savings = mapper.convertValue(
+                    input.path("savings"), new TypeReference<List<SavingsResponse>>() {});
+            List<SavingsTransactionResponse> savingsTransactions = mapper.convertValue(
+                    input.path("savingsTransactions"), new TypeReference<List<SavingsTransactionResponse>>() {});
 
             long expenseTotal = expenses.stream().mapToLong(ExpenseData::amount).sum();
             long topUpTotal = topUps.stream()
@@ -74,7 +80,10 @@ public class GenerateDemoReports {
                     ZONE.getId(),
                     expenses,
                     topUps,
+                    List.of(),
                     budgets,
+                    savings,
+                    savingsTransactions,
                     expenseTotal,
                     topUpTotal,
                     expenseTotal,

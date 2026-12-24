@@ -265,3 +265,39 @@ export interface VoiceNoteDetail {
   durationMs?: number
   expenses?: Expense[]
 }
+
+export interface Savings {
+  id: number
+  name: string
+  balance: number
+}
+
+export interface SavingsListResponse {
+  savings: Savings[]
+}
+
+export interface SavingsRequest {
+  name: string
+  balance?: number
+}
+
+export interface SavingsTransaction {
+  id: string
+  dateTime: string
+  savings: string
+  type: 'DEPOSIT' | 'WITHDRAW'
+  amount: number
+  description?: string
+  deletedAt?: string | null
+}
+
+export interface SavingsTransactionsResponse {
+  transactions: SavingsTransaction[]
+}
+
+export interface SavingsTransactionRequest {
+  type: 'DEPOSIT' | 'WITHDRAW'
+  amount: number
+  dateTime?: string
+  description?: string
+}

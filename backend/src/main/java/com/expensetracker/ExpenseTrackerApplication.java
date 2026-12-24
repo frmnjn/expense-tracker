@@ -25,6 +25,12 @@ import com.expensetracker.model.PeriodReportResponse;
 import com.expensetracker.model.PeriodReportRegenerationResponse;
 import com.expensetracker.model.PeriodReportsResponse;
 import com.expensetracker.model.PeriodsResponse;
+import com.expensetracker.model.SavingsListResponse;
+import com.expensetracker.model.SavingsRequest;
+import com.expensetracker.model.SavingsResponse;
+import com.expensetracker.model.SavingsTransactionRequest;
+import com.expensetracker.model.SavingsTransactionResponse;
+import com.expensetracker.model.SavingsTransactionsResponse;
 import com.expensetracker.model.SummaryResponse;
 import com.expensetracker.model.TopUpRequest;
 import com.expensetracker.model.TopUpResponse;
@@ -70,6 +76,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         PeriodReportRegenerationResponse.class,
         PeriodReportsResponse.class,
         PeriodsResponse.class,
+        SavingsListResponse.class,
+        SavingsRequest.class,
+        SavingsResponse.class,
+        SavingsResponse[].class,
+        SavingsTransactionRequest.class,
+        SavingsTransactionResponse.class,
+        SavingsTransactionResponse[].class,
+        SavingsTransactionsResponse.class,
         SummaryResponse.class,
         TopUpRequest.class,
         TopUpResponse.class,

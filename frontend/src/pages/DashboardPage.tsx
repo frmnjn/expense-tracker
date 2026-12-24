@@ -6,6 +6,7 @@ import { IconCalendarEvent, IconFileText } from '@tabler/icons-react'
 import { PageHeader } from '../components/PageHeader'
 import { useExpenses, usePeriods, useSummary, useTrend } from '../hooks/useExpenses'
 import { useOptions } from '../hooks/useOptions'
+import { useSavings } from '../hooks/useSavings'
 import { useSelectedPeriod } from '../context/SelectedPeriodContext'
 import TopUpModal from '../components/TopUpModal'
 import TopUpHistoryModal from '../components/TopUpHistoryModal'
@@ -16,6 +17,10 @@ import EditBudgetModal from '../components/EditBudgetModal'
 import DeleteBudgetModal from '../components/DeleteBudgetModal'
 import ManageCategoriesModal from '../components/ManageCategoriesModal'
 import PaydaySettingsModal from '../components/PaydaySettingsModal'
+import SavingsFormModal from '../components/SavingsFormModal'
+import SavingsTransactionModal from '../components/SavingsTransactionModal'
+import SavingsHistoryModal from '../components/SavingsHistoryModal'
+import DeleteSavingsModal from '../components/DeleteSavingsModal'
 import { SpendingSummary } from '../components/dashboard/SpendingSummary'
 import { BudgetHealth } from '../components/dashboard/BudgetHealth'
 import { SpendingTrend } from '../components/dashboard/SpendingTrend'
@@ -23,12 +28,15 @@ import { SpendingByBudget } from '../components/dashboard/SpendingByBudget'
 import { FinancialInsights } from '../components/dashboard/FinancialInsights'
 import { TopUpHistory } from '../components/dashboard/TopUpHistory'
 import { TransferHistory } from '../components/dashboard/TransferHistory'
+import { SavingsSection } from '../components/dashboard/SavingsSection'
 import { previousPeriod, parsePeriodStart, elapsedDayCount } from '../utils/period'
 import { buildInsights } from '../utils/insights'
+import type { Savings } from '../types/expense'
 
 function DashboardPage() {
   const { data: periodsData, isPending: periodsLoading, isError: periodsError } = usePeriods()
   const { data: options, isPending: optionsLoading, isError: optionsError } = useOptions()
+  const { data: savingsData, isPending: savingsLoading, isError: savingsError } = useSavings()
   const [selectedTopUpBudget, setSelectedTopUpBudget] = useState<string | null>(null)
   const [selectedTopUpHistoryBudget, setSelectedTopUpHistoryBudget] = useState<string | null>(null)
   const [selectedTransferBudget, setSelectedTransferBudget] = useState<string | null>(null)
@@ -38,6 +46,10 @@ function DashboardPage() {
   const [manageCategoriesBudget, setManageCategoriesBudget] = useState<string | null>(null)
   const [editBudget, setEditBudget] = useState<{ name: string; balance: number | undefined; alertThreshold: number | undefined; description: string | undefined } | null>(null)
   const [paydaySettingsOpened, setPaydaySettingsOpened] = useState(false)
+  const [savingsForm, setSavingsForm] = useState<{ savings: Savings | null } | null>(null)
+  const [savingsTx, setSavingsTx] = useState<{ savings: Savings; type: 'DEPOSIT' | 'WITHDRAW' } | null>(null)
+  const [savingsHistory, setSavingsHistory] = useState<Savings | null>(null)
+  const [deleteSavingsTarget, setDeleteSavingsTarget] = useState<Savings | null>(null)
   const isMobile = useMediaQuery('(max-width: 48em)')
 
   const { period, setPeriod, periodOptions } = useSelectedPeriod()
@@ -56,6 +68,8 @@ function DashboardPage() {
 
   const periods = useMemo(() => periodOptions.map((p) => ({ value: p, label: p })), [periodOptions])
   const budgets = useMemo(() => options?.budgets ?? [], [options])
+  const savings = useMemo(() => savingsData?.savings ?? [], [savingsData])
+  const savingsTotal = useMemo(() => savings.reduce((sum, item) => sum + item.balance, 0), [savings])
   const byBudget = useMemo(() => summary?.byBudget ?? [], [summary])
   const selectedTopUpBalance = selectedTopUpBudget
     ? budgets.find((b) => b.name === selectedTopUpBudget)?.balance
@@ -181,6 +195,9 @@ function DashboardPage() {
           isLoading={summaryLoading || prevExpensesLoading}
           isError={summaryError || prevExpensesError || periodsError}
           hasPeriod={!!period}
+          savingsTotal={savingsTotal}
+          savingsCount={savings.length}
+          savingsLoading={savingsLoading}
         />
 
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xl">
@@ -225,6 +242,18 @@ function DashboardPage() {
           </Grid.Col>
         </Grid>
 
+        <SavingsSection
+          savings={savings}
+          isLoading={savingsLoading}
+          isError={savingsError}
+          onAdd={() => setSavingsForm({ savings: null })}
+          onDeposit={(item) => setSavingsTx({ savings: item, type: 'DEPOSIT' })}
+          onWithdraw={(item) => setSavingsTx({ savings: item, type: 'WITHDRAW' })}
+          onHistory={setSavingsHistory}
+          onEdit={(item) => setSavingsForm({ savings: item })}
+          onDelete={setDeleteSavingsTarget}
+        />
+
         <TopUpHistory period={period} calendar={calendar} />
 
         <TransferHistory period={period} calendar={calendar} />
@@ -255,6 +284,31 @@ function DashboardPage() {
           onClose={() => setSelectedTransferHistoryBudget(null)}
         />
         <AddBudgetModal opened={addBudgetOpened} onClose={() => setAddBudgetOpened(false)} />
+        {savingsForm && (
+          <SavingsFormModal
+            key={`${savingsForm.savings?.id ?? 'new'}-${savingsForm.savings?.balance ?? 0}`}
+            opened
+            savings={savingsForm.savings}
+            onClose={() => setSavingsForm(null)}
+          />
+        )}
+        {savingsTx && (
+          <SavingsTransactionModal
+            key={`${savingsTx.savings.id}-${savingsTx.type}-${savingsTx.savings.balance}`}
+            opened
+            savings={savingsTx.savings}
+            type={savingsTx.type}
+            onClose={() => setSavingsTx(null)}
+          />
+        )}
+        <SavingsHistoryModal
+          opened={!!savingsHistory}
+          savings={savingsHistory}
+          currentPeriod={periodsData?.currentPeriod ?? ''}
+          calendar={calendar}
+          onClose={() => setSavingsHistory(null)}
+        />
+        <DeleteSavingsModal savings={deleteSavingsTarget} onClose={() => setDeleteSavingsTarget(null)} />
         <EditBudgetModal
           key={editBudget?.name ?? 'closed'}
           budget={editBudget?.name ?? null}

@@ -59,6 +59,34 @@ ITEMS = {
 
 TOPUP_DESCRIPTIONS = ['Alokasi bulanan', 'Top up budget', 'Tambahan saldo']
 
+SAVINGS = [
+    (1, 'Dana Darurat', [
+        (-210, 'DEPOSIT', 1_500_000, 'Saldo awal'),
+        (-180, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
+        (-150, 'DEPOSIT', 350_000, 'Sisihkan gaji'),
+        (-120, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
+        (-90, 'WITHDRAW', 200_000, 'Servis motor'),
+        (-60, 'DEPOSIT', 400_000, 'Bonus'),
+        (-30, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
+        (-5, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
+    ]),
+    (2, 'Liburan', [
+        (-180, 'DEPOSIT', 500_000, 'Saldo awal'),
+        (-150, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
+        (-120, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
+        (-90, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
+        (-60, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
+        (-30, 'DEPOSIT', 300_000, 'Sisihkan gaji'),
+        (-20, 'WITHDRAW', 400_000, 'Tiket kereta'),
+    ]),
+    (3, 'Gadget', [
+        (-100, 'DEPOSIT', 200_000, 'Saldo awal'),
+        (-70, 'DEPOSIT', 200_000, 'Sisihkan gaji'),
+        (-40, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
+        (-10, 'DEPOSIT', 250_000, 'Sisihkan gaji'),
+    ]),
+]
+
 INVOICE_ASSETS = {
     'inv-demo-review': ('demo-receipt-review.png', 'Demo Mart', 'TO_REVIEW'),
     'inv-demo-submitted': ('demo-receipt-submitted.png', 'Demo Fresh Market', 'SUBMITTED'),
@@ -201,6 +229,21 @@ def build_data(days: int, seed: int) -> dict:
                 'voiceNoteId': None,
             })
 
+    raw_savings_transactions = []
+    for savings_id, savings_name, entries in SAVINGS:
+        for offset, tx_type, amount, description in entries:
+            value = today + datetime.timedelta(days=offset)
+            raw_savings_transactions.append({
+                'id': uuid.uuid4().hex,
+                'date': value,
+                'dateTime': iso_date_time(value, '09:00:00'),
+                'savingsId': savings_id,
+                'savings': savings_name,
+                'type': tx_type,
+                'amount': amount,
+                'description': description,
+            })
+
     submitted_date = today - datetime.timedelta(days=1)
     fixed_expenses = [
         ('exp-demo-submitted-groceries', submitted_date, 2, 4, 'Demo Fresh Market', 90_000,
@@ -302,10 +345,33 @@ def build_data(days: int, seed: int) -> dict:
         reverse=True,
     )
 
+    savings_balances = {savings_id: 0 for savings_id, _name, _entries in SAVINGS}
+    for tx in raw_savings_transactions:
+        if tx['type'] == 'DEPOSIT':
+            savings_balances[tx['savingsId']] += tx['amount']
+        else:
+            savings_balances[tx['savingsId']] -= tx['amount']
+    savings = [
+        {'id': savings_id, 'name': savings_name, 'balance': savings_balances[savings_id]}
+        for savings_id, savings_name, _entries in SAVINGS
+    ]
+    savings_transactions = sorted(
+        ({
+            'id': tx['id'],
+            'dateTime': tx['dateTime'],
+            'savings': tx['savings'],
+            'type': tx['type'],
+            'amount': tx['amount'],
+            'description': tx['description'],
+        } for tx in raw_savings_transactions),
+        key=lambda item: item['dateTime'],
+        reverse=True,
+    )
+
     invoices, invoice_details = build_invoices(today, raw_expenses)
     voice_notes, voice_note_details = build_voice_notes(today, raw_expenses)
     email_imports, email_bodies = build_email_imports(today, submitted_date)
-    report_inputs = build_report_inputs(current, raw_expenses, raw_topups, options)
+    report_inputs = build_report_inputs(current, raw_expenses, raw_topups, raw_savings_transactions, options)
 
     return {
         'generatedAt': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
@@ -316,6 +382,8 @@ def build_data(days: int, seed: int) -> dict:
         'expensesByPeriod': expenses_by_period,
         'summaryByPeriod': summary_by_period,
         'topUps': topups,
+        'savings': savings,
+        'savingsTransactions': savings_transactions,
         'invoices': invoices,
         'invoiceDetails': invoice_details,
         'voiceNotes': voice_notes,
@@ -618,7 +686,8 @@ def demo_email_html(item: dict) -> str:
 </html>'''
 
 
-def build_report_inputs(current: str, raw_expenses: list[dict], raw_topups: list[dict], options: dict) -> list[dict]:
+def build_report_inputs(current: str, raw_expenses: list[dict], raw_topups: list[dict],
+                        raw_savings_transactions: list[dict], options: dict) -> list[dict]:
     completed = sorted(
         {expense['period'] for expense in raw_expenses if expense['period'] != current},
         key=period_start_of,
@@ -659,6 +728,27 @@ def build_report_inputs(current: str, raw_expenses: list[dict], raw_topups: list
             for topup in raw_topups
             if start <= topup['date'] <= end
         ]
+        savings_at_end = []
+        for savings_id, savings_name, _entries in SAVINGS:
+            balance = 0
+            for tx in raw_savings_transactions:
+                if tx['savingsId'] != savings_id or tx['date'] > end:
+                    continue
+                balance += tx['amount'] if tx['type'] == 'DEPOSIT' else -tx['amount']
+            savings_at_end.append({'id': savings_id, 'name': savings_name, 'balance': balance})
+        savings_transactions = [
+            {
+                'id': tx['id'],
+                'dateTime': tx['dateTime'],
+                'savings': tx['savings'],
+                'type': tx['type'],
+                'amount': tx['amount'],
+                'description': tx['description'],
+                'deletedAt': None,
+            }
+            for tx in sorted(raw_savings_transactions, key=lambda item: item['dateTime'])
+            if start <= tx['date'] <= end
+        ]
         inputs.append({
             'period': period,
             'startDate': iso_date(start),
@@ -666,6 +756,8 @@ def build_report_inputs(current: str, raw_expenses: list[dict], raw_topups: list
             'expenses': expenses,
             'topUps': topups,
             'budgets': options['budgets'],
+            'savings': savings_at_end,
+            'savingsTransactions': savings_transactions,
             'databaseExpenseTotal': sum(expense['amount'] for expense in expenses),
             'databaseTransactionCount': len(expenses),
         })

@@ -4,6 +4,7 @@ import com.expensetracker.data.BudgetRepository;
 import com.expensetracker.data.BudgetTransferRepository;
 import com.expensetracker.data.ExpenseRepository;
 import com.expensetracker.data.PeriodReportRepository;
+import com.expensetracker.data.SavingsRepository;
 import com.expensetracker.data.TopUpRepository;
 import com.expensetracker.model.PeriodReportResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,8 @@ class PeriodReportServiceListTest {
     @Mock
     private BudgetRepository budgetRepository;
     @Mock
+    private SavingsRepository savingsRepository;
+    @Mock
     private PeriodReportRepository periodReportRepository;
     @Mock
     private PeriodReportPdfRenderer renderer;
@@ -51,7 +54,7 @@ class PeriodReportServiceListTest {
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-24T00:00:00Z"), ZoneId.of("Asia/Jakarta"));
         service = new PeriodReportService(periodService, expenseRepository, topUpRepository,
-                budgetTransferRepository, budgetRepository,
+                budgetTransferRepository, budgetRepository, savingsRepository,
                 periodReportRepository, renderer, notificationService, clock, tempDir.toString(), true, 1);
     }
 

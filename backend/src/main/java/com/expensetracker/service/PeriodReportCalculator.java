@@ -9,6 +9,9 @@ import com.expensetracker.model.PeriodReportStatistics.BudgetStat;
 import com.expensetracker.model.PeriodReportStatistics.BudgetStatus;
 import com.expensetracker.model.PeriodReportStatistics.CategoryTotal;
 import com.expensetracker.model.PeriodReportStatistics.Integrity;
+import com.expensetracker.model.PeriodReportStatistics.SavingsStat;
+import com.expensetracker.model.SavingsResponse;
+import com.expensetracker.model.SavingsTransactionResponse;
 import com.expensetracker.model.TopUpResponse;
 
 import java.math.BigDecimal;
@@ -148,6 +151,35 @@ public final class PeriodReportCalculator {
                 .sorted(BUDGET_ATTENTION_ORDER)
                 .toList();
 
+        Map<String, Long> depositsBySavings = new LinkedHashMap<>();
+        Map<String, Long> withdrawalsBySavings = new LinkedHashMap<>();
+        for (SavingsTransactionResponse transaction : data.savingsTransactions()) {
+            if (transaction.deletedAt() != null) {
+                continue;
+            }
+            long amount = transaction.amount() == null ? 0 : transaction.amount();
+            if (SavingsService.DEPOSIT.equals(transaction.type())) {
+                depositsBySavings.merge(transaction.savings(), amount, Long::sum);
+            } else if (SavingsService.WITHDRAW.equals(transaction.type())) {
+                withdrawalsBySavings.merge(transaction.savings(), amount, Long::sum);
+            }
+        }
+        List<SavingsStat> savingsStats = data.savings().stream()
+                .map(savings -> {
+                    long deposits = depositsBySavings.getOrDefault(savings.name(), 0L);
+                    long withdrawals = withdrawalsBySavings.getOrDefault(savings.name(), 0L);
+                    return new SavingsStat(
+                            savings.name(),
+                            savings.balance() - deposits + withdrawals,
+                            deposits,
+                            withdrawals,
+                            savings.balance());
+                })
+                .toList();
+        long savingsTotal = savingsStats.stream().mapToLong(SavingsStat::balance).sum();
+        long savingsDepositTotal = savingsStats.stream().mapToLong(SavingsStat::deposits).sum();
+        long savingsWithdrawalTotal = savingsStats.stream().mapToLong(SavingsStat::withdrawals).sum();
+
         List<ExpenseData> largestTransactions = data.expenses().stream()
                 .filter(expense -> expense.amount() > 0)
                 .sorted(Comparator.comparingLong(ExpenseData::amount).reversed()
@@ -159,7 +191,7 @@ public final class PeriodReportCalculator {
 
         List<String> observations = buildObservations(
                 data, expenseTotal, topUpTotal, periodDays, averageDaily,
-                categories, largestTransactions, integrity);
+                categories, largestTransactions, savingsStats, integrity);
         List<String> recommendations = buildRecommendations(budgetStats, integrity);
 
         return new PeriodReportStatistics(
@@ -171,6 +203,10 @@ public final class PeriodReportCalculator {
                 categories,
                 budgetCategories,
                 budgetStats,
+                savingsStats,
+                savingsTotal,
+                savingsDepositTotal,
+                savingsWithdrawalTotal,
                 largestTransactions,
                 observations,
                 recommendations,
@@ -185,6 +221,7 @@ public final class PeriodReportCalculator {
             long averageDaily,
             List<CategoryTotal> categories,
             List<ExpenseData> largestTransactions,
+            List<SavingsStat> savingsStats,
             Integrity integrity) {
         List<String> observations = new ArrayList<>();
         if (!integrity.ok()) {
@@ -207,6 +244,14 @@ public final class PeriodReportCalculator {
                     + ReportFormat.expenseDateTime(largest.dateTime()) + " sebesar "
                     + ReportFormat.rupiah(largest.amount()) + " ("
                     + ReportFormat.percent(percent(largest.amount(), expenseTotal)) + " dari total).");
+        }
+        if (!savingsStats.isEmpty()) {
+            long total = savingsStats.stream().mapToLong(SavingsStat::balance).sum();
+            long deposits = savingsStats.stream().mapToLong(SavingsStat::deposits).sum();
+            long withdrawals = savingsStats.stream().mapToLong(SavingsStat::withdrawals).sum();
+            observations.add("Total saldo tabungan akhir periode " + ReportFormat.rupiah(total)
+                    + " (setoran " + ReportFormat.rupiah(deposits)
+                    + ", penarikan " + ReportFormat.rupiah(withdrawals) + ").");
         }
         if (topUpTotal != 0) {
             observations.add("Uang yang ditambahkan periode ini sebesar " + ReportFormat.rupiah(topUpTotal)

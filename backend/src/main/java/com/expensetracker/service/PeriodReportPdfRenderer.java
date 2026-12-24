@@ -8,6 +8,8 @@ import com.expensetracker.model.PeriodReportStatistics.BudgetCategoryTotal;
 import com.expensetracker.model.PeriodReportStatistics.BudgetStat;
 import com.expensetracker.model.PeriodReportStatistics.BudgetStatus;
 import com.expensetracker.model.PeriodReportStatistics.CategoryTotal;
+import com.expensetracker.model.PeriodReportStatistics.SavingsStat;
+import com.expensetracker.model.SavingsTransactionResponse;
 import com.expensetracker.model.TopUpResponse;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -88,16 +90,22 @@ public class PeriodReportPdfRenderer {
                 .append(".col-budget { width: 15%; }")
                 .append(".col-category { width: 14%; }")
                 .append(".col-amount { width: 12%; }")
+                .append(".savings-table { table-layout: fixed; }")
+                .append(".savings-table tr { page-break-inside: avoid; }")
+                .append(".col-savings-name { width: 26%; }")
+                .append(".col-savings-amount { width: 18.5%; }")
                 .append("</style></head><body>");
 
         appendHeader(html, data, stats);
         appendExecutiveSummary(html, data, stats);
         appendExpenseBreakdown(html, stats);
         appendBudgetOverview(html, stats);
+        appendSavingsOverview(html, stats);
         appendInsights(html, stats);
         appendTransactions(html, data, stats);
         appendTopUps(html, data, stats);
         appendTransfers(html, data);
+        appendSavingsTransactions(html, data, stats);
 
         html.append("</body></html>");
         return html.toString();
@@ -134,6 +142,9 @@ public class PeriodReportPdfRenderer {
                         + " selama " + stats.periodDays() + " hari"))
                 .append(summaryRow("Total uang ditambahkan", ReportFormat.rupiah(stats.topUpTotal())
                         + " (tidak termasuk pengeluaran)"))
+                .append(stats.savings().isEmpty() ? ""
+                        : summaryRow("Total saldo tabungan akhir periode",
+                                ReportFormat.rupiah(stats.savingsTotal())))
                 .append("</table>");
 
         html.append("<h3>Kategori pengeluaran terbesar</h3>");
@@ -258,6 +269,51 @@ public class PeriodReportPdfRenderer {
                     .append("<td>").append(budgetStatusCell(budget)).append("</td></tr>");
         }
         html.append("</tbody></table>");
+    }
+
+    private void appendSavingsOverview(StringBuilder html, PeriodReportStatistics stats) {
+        if (stats.savings().isEmpty()) {
+            return;
+        }
+        html.append("<h2>Tabungan</h2>");
+        html.append("<div class=\"keep\"><table class=\"summary-grid\">")
+                .append(summaryRow("Total saldo tabungan akhir periode",
+                        ReportFormat.rupiah(stats.savingsTotal())))
+                .append(summaryRow("Total setoran periode ini",
+                        ReportFormat.rupiah(stats.savingsDepositTotal())))
+                .append(summaryRow("Total penarikan periode ini",
+                        ReportFormat.rupiah(stats.savingsWithdrawalTotal())))
+                .append("</table></div>");
+        html.append("<p class=\"note\"><strong>Cara membaca angka:</strong> ")
+                .append("<strong>Saldo awal periode</strong> adalah saldo tabungan pada awal periode. ")
+                .append("<strong>Setoran</strong> menambah saldo tabungan dan <strong>penarikan</strong> ")
+                .append("mengurangi saldo tabungan. Tabungan berdiri sendiri dan tidak mengurangi saldo budget. ")
+                .append("Dengan begitu: saldo awal + setoran - penarikan = saldo akhir periode. ")
+                .append("Penyesuaian saldo manual dicatat sebagai transaksi setoran atau penarikan.</p>");
+
+        html.append("<table class=\"savings-table\"><thead><tr><th class=\"col-savings-name\">Nama tabungan</th>")
+                .append("<th class=\"amount col-savings-amount\">Saldo awal periode</th>")
+                .append("<th class=\"amount col-savings-amount\">Setoran selama periode</th>")
+                .append("<th class=\"amount col-savings-amount\">Penarikan selama periode</th>")
+                .append("<th class=\"amount col-savings-amount\">Saldo akhir periode</th></tr></thead><tbody>");
+        for (SavingsStat savings : stats.savings()) {
+            html.append("<tr><td>").append(h(savings.savings())).append("</td>")
+                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(savings.openingBalance()))).append("</td>")
+                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(savings.deposits()))).append("</td>")
+                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(savings.withdrawals()))).append("</td>")
+                    .append("<td class=\"amount\">").append(h(ReportFormat.rupiah(savings.balance()))).append("</td></tr>");
+        }
+        html.append("<tr><td><strong>Total</strong></td>")
+                .append("<td class=\"amount\"><strong>")
+                .append(h(ReportFormat.rupiah(stats.savingsTotal() - stats.savingsDepositTotal()
+                        + stats.savingsWithdrawalTotal())))
+                .append("</strong></td><td class=\"amount\"><strong>")
+                .append(h(ReportFormat.rupiah(stats.savingsDepositTotal())))
+                .append("</strong></td><td class=\"amount\"><strong>")
+                .append(h(ReportFormat.rupiah(stats.savingsWithdrawalTotal())))
+                .append("</strong></td><td class=\"amount\"><strong>")
+                .append(h(ReportFormat.rupiah(stats.savingsTotal())))
+                .append("</strong></td></tr></tbody></table>");
     }
 
     private void appendInsights(StringBuilder html, PeriodReportStatistics stats) {
@@ -393,6 +449,53 @@ public class PeriodReportPdfRenderer {
         if (deletedCount > 0) {
             html.append("<p class=\"note\">").append(deletedCount)
                     .append(" transfer berlabel Dihapus (total ")
+                    .append(h(ReportFormat.rupiah(deletedTotal)))
+                    .append(") tidak dihitung dalam total maupun laporan keuangan periode ini.</p>");
+        }
+    }
+
+    private void appendSavingsTransactions(StringBuilder html, PeriodReportData data, PeriodReportStatistics stats) {
+        if (data.savingsTransactions().isEmpty()) {
+            return;
+        }
+        html.append("<h2>Lampiran D: Mutasi Tabungan</h2>");
+        html.append("<table><thead><tr><th class=\"col-date\">Tanggal</th><th>Tabungan</th>")
+                .append("<th>Jenis</th><th class=\"amount col-amount\">Nominal</th>")
+                .append("<th>Deskripsi</th></tr></thead><tbody>");
+        int deletedCount = 0;
+        long deletedTotal = 0;
+        for (SavingsTransactionResponse transaction : data.savingsTransactions()) {
+            boolean deleted = transaction.deletedAt() != null;
+            boolean deposit = SavingsService.DEPOSIT.equals(transaction.type());
+            long amount = transaction.amount() == null ? 0 : transaction.amount();
+            if (deleted) {
+                deletedCount++;
+                deletedTotal += amount;
+            }
+            html.append("<tr").append(deleted ? " class=\"deleted\"" : "").append("><td class=\"date\">")
+                    .append(nowrap(ReportFormat.expenseDateTime(transaction.dateTime()))).append("</td>")
+                    .append("<td>").append(h(transaction.savings())).append("</td>")
+                    .append("<td>").append(deposit ? "Setoran" : "Penarikan").append("</td>")
+                    .append("<td class=\"amount\">").append(deposit ? "+" : "-")
+                    .append(h(ReportFormat.rupiah(amount))).append("</td>")
+                    .append("<td>");
+            if (deleted) {
+                html.append("<span class=\"deleted-label\">Dihapus</span> ")
+                        .append(transaction.deletedAt()).append(" ");
+            }
+            html.append(h(transaction.description())).append("</td></tr>");
+        }
+        html.append("<tr><td colspan=\"3\"><strong>Total setoran</strong></td><td class=\"amount\"><strong>+")
+                .append(h(ReportFormat.rupiah(stats.savingsDepositTotal())))
+                .append("</strong></td><td></td></tr>")
+                .append("<tr><td colspan=\"3\"><strong>Total penarikan</strong></td><td class=\"amount\"><strong>-")
+                .append(h(ReportFormat.rupiah(stats.savingsWithdrawalTotal())))
+                .append("</strong></td><td></td></tr>")
+                .append("</tbody></table>");
+        html.append("<p class=\"note\">Mutasi tabungan tidak mempengaruhi saldo budget maupun pengeluaran periode.</p>");
+        if (deletedCount > 0) {
+            html.append("<p class=\"note\">").append(deletedCount)
+                    .append(" mutasi berlabel Dihapus (total ")
                     .append(h(ReportFormat.rupiah(deletedTotal)))
                     .append(") tidak dihitung dalam total maupun laporan keuangan periode ini.</p>");
         }

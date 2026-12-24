@@ -19,6 +19,10 @@ import type {
   InvoicesResponse,
   OptionsResponse,
   PeriodsResponse,
+  SavingsListResponse,
+  SavingsRequest,
+  SavingsTransactionsResponse,
+  SavingsTransactionRequest,
   SummaryResponse,
   TopUpRequest,
   TopUpsResponse,
@@ -267,5 +271,52 @@ export async function deleteExpense(id: string): Promise<ApiResponse<void>> {
 
 export async function deleteInvoice(id: string): Promise<ApiResponse<void>> {
   const response = await apiClient.delete<ApiResponse<void>>(`/invoices/${id}`)
+  return response.data
+}
+
+export async function getSavings(): Promise<SavingsListResponse> {
+  const response = await apiClient.get<ApiResponse<SavingsListResponse>>('/savings')
+  return response.data.data ?? { savings: [] }
+}
+
+export async function createSavings(request: SavingsRequest): Promise<ApiResponse<void>> {
+  const response = await apiClient.post<ApiResponse<void>>('/savings', request, {
+    headers: { 'Idempotency-Key': newIdempotencyKey() },
+  })
+  return response.data
+}
+
+export async function updateSavings(id: number, request: SavingsRequest): Promise<ApiResponse<void>> {
+  const response = await apiClient.put<ApiResponse<void>>(`/savings/${id}`, request)
+  return response.data
+}
+
+export async function deleteSavings(id: number): Promise<ApiResponse<void>> {
+  const response = await apiClient.delete<ApiResponse<void>>(`/savings/${id}`)
+  return response.data
+}
+
+export async function getSavingsTransactions(id: number, period?: string): Promise<SavingsTransactionsResponse> {
+  const response = await apiClient.get<ApiResponse<SavingsTransactionsResponse>>(
+    `/savings/${id}/transactions`,
+    { params: period ? { period } : undefined },
+  )
+  return response.data.data ?? { transactions: [] }
+}
+
+export async function createSavingsTransaction(
+  id: number,
+  request: SavingsTransactionRequest,
+): Promise<ApiResponse<void>> {
+  const response = await apiClient.post<ApiResponse<void>>(`/savings/${id}/transactions`, request, {
+    headers: { 'Idempotency-Key': newIdempotencyKey() },
+  })
+  return response.data
+}
+
+export async function deleteSavingsTransaction(id: number, transactionId: string): Promise<ApiResponse<void>> {
+  const response = await apiClient.delete<ApiResponse<void>>(
+    `/savings/${id}/transactions/${encodeURIComponent(transactionId)}`,
+  )
   return response.data
 }

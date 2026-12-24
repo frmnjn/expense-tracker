@@ -16,6 +16,8 @@ public record PeriodReportData(
         List<TopUpResponse> topUps,
         List<BudgetTransferResponse> transfers,
         List<BudgetOption> budgets,
+        List<SavingsResponse> savings,
+        List<SavingsTransactionResponse> savingsTransactions,
         long expenseTotal,
         long topUpTotal,
         long databaseExpenseTotal,

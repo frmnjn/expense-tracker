@@ -8,6 +8,8 @@ import type {
   InvoicesResponse,
   OptionsResponse,
   PeriodsResponse,
+  SavingsListResponse,
+  SavingsTransactionsResponse,
   SummaryResponse,
   TopUpsResponse,
   TrendResponse,
@@ -25,6 +27,8 @@ interface DemoData {
   expensesByPeriod: Record<string, Expense[]>
   summaryByPeriod: Record<string, SummaryResponse>
   topUps: TopUpsResponse['topUps']
+  savings?: SavingsListResponse['savings']
+  savingsTransactions?: SavingsTransactionsResponse['transactions']
   transfers?: BudgetTransfersResponse['transfers']
   invoices: Array<InvoicesResponse['invoices'][number] & { period: string }>
   invoiceDetails: Record<string, InvoiceDetail>
@@ -173,6 +177,18 @@ export async function demoAdapter(config: InternalAxiosRequestConfig): Promise<A
   }
   if (path === '/transfers') {
     return response(config, { transfers: data.transfers ?? [] } satisfies BudgetTransfersResponse)
+  }
+  if (path === '/savings') {
+    return response(config, { savings: data.savings ?? [] } satisfies SavingsListResponse)
+  }
+  const savingsTransactionsMatch = /^\/savings\/(\d+)\/transactions$/.exec(path)
+  if (savingsTransactionsMatch) {
+    const savingsId = Number(savingsTransactionsMatch[1])
+    const savings = (data.savings ?? []).find((item) => item.id === savingsId)
+    const transactions = (data.savingsTransactions ?? []).filter(
+      (transaction) => transaction.savings === savings?.name,
+    )
+    return response(config, { transactions } satisfies SavingsTransactionsResponse)
   }
   if (path === '/categories') {
     return response(config, findBudgetCategories(data, params.get('budget') ?? ''))

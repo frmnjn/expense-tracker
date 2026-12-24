@@ -5,6 +5,7 @@ import com.expensetracker.data.BudgetTransferRepository;
 import com.expensetracker.data.ExpenseData;
 import com.expensetracker.data.ExpenseRepository;
 import com.expensetracker.data.PeriodReportRepository;
+import com.expensetracker.data.SavingsRepository;
 import com.expensetracker.data.TopUpRepository;
 import com.expensetracker.model.BudgetOption;
 import com.expensetracker.model.BudgetTransferResponse;
@@ -13,6 +14,8 @@ import com.expensetracker.model.PeriodReportResponse;
 import com.expensetracker.model.PeriodReportRegenerationResponse;
 import com.expensetracker.model.PeriodReportStatistics;
 import com.expensetracker.model.PeriodReportsResponse;
+import com.expensetracker.model.SavingsResponse;
+import com.expensetracker.model.SavingsTransactionResponse;
 import com.expensetracker.model.TopUpResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +53,7 @@ public class PeriodReportService {
     private final TopUpRepository topUpRepository;
     private final BudgetTransferRepository budgetTransferRepository;
     private final BudgetRepository budgetRepository;
+    private final SavingsRepository savingsRepository;
     private final PeriodReportRepository periodReportRepository;
     private final PeriodReportPdfRenderer renderer;
     private final NotificationService notificationService;
@@ -64,6 +68,7 @@ public class PeriodReportService {
                                TopUpRepository topUpRepository,
                                BudgetTransferRepository budgetTransferRepository,
                                BudgetRepository budgetRepository,
+                               SavingsRepository savingsRepository,
                                PeriodReportRepository periodReportRepository,
                                PeriodReportPdfRenderer renderer,
                                NotificationService notificationService,
@@ -76,6 +81,7 @@ public class PeriodReportService {
         this.topUpRepository = topUpRepository;
         this.budgetTransferRepository = budgetTransferRepository;
         this.budgetRepository = budgetRepository;
+        this.savingsRepository = savingsRepository;
         this.periodReportRepository = periodReportRepository;
         this.renderer = renderer;
         this.notificationService = notificationService;
@@ -121,7 +127,7 @@ public class PeriodReportService {
         }
 
         PeriodReportData data = loadReportData(calendar, previous, LocalDateTime.now(clock));
-        if (data.expenses().isEmpty() && data.topUps().isEmpty()) {
+        if (data.expenses().isEmpty() && data.topUps().isEmpty() && data.savingsTransactions().isEmpty()) {
             LOGGER.info("period report skipped: no transactions in {}", previous);
             return;
         }
@@ -198,6 +204,9 @@ public class PeriodReportService {
                 start.atStartOfDay(), nextStart.atStartOfDay());
         List<BudgetTransferResponse> transfers = budgetTransferRepository.findByDateRange(
                 start.atStartOfDay(), nextStart.atStartOfDay());
+        List<SavingsResponse> savings = savingsRepository.findAt(nextStart.atStartOfDay());
+        List<SavingsTransactionResponse> savingsTransactions = savingsRepository
+                .findTransactionsByDateRange(start.atStartOfDay(), nextStart.atStartOfDay());
         long expenseTotal = expenses.stream().mapToLong(ExpenseData::amount).sum();
         long topUpTotal = topUps.stream()
                 .filter(topUp -> topUp.deletedAt() == null)
@@ -217,6 +226,8 @@ public class PeriodReportService {
                 topUps,
                 transfers,
                 budgets,
+                savings,
+                savingsTransactions,
                 expenseTotal,
                 topUpTotal,
                 databaseExpenseTotal,
