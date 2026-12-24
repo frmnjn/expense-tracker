@@ -26,10 +26,10 @@ import { BudgetHealth } from '../components/dashboard/BudgetHealth'
 import { SpendingTrend } from '../components/dashboard/SpendingTrend'
 import { SpendingByBudget } from '../components/dashboard/SpendingByBudget'
 import { FinancialInsights } from '../components/dashboard/FinancialInsights'
-import { TopUpHistory } from '../components/dashboard/TopUpHistory'
 import { TransferHistory } from '../components/dashboard/TransferHistory'
 import { SavingsSection } from '../components/dashboard/SavingsSection'
-import { previousPeriod, parsePeriodStart, elapsedDayCount } from '../utils/period'
+import { useTopUps } from '../hooks/useTopUps'
+import { isDateInPeriod, previousPeriod, parsePeriodStart, elapsedDayCount } from '../utils/period'
 import { buildInsights } from '../utils/insights'
 import type { Savings } from '../types/expense'
 
@@ -37,6 +37,7 @@ function DashboardPage() {
   const { data: periodsData, isPending: periodsLoading, isError: periodsError } = usePeriods()
   const { data: options, isPending: optionsLoading, isError: optionsError } = useOptions()
   const { data: savingsData, isPending: savingsLoading, isError: savingsError } = useSavings()
+  const { data: topUpsData } = useTopUps()
   const [selectedTopUpBudget, setSelectedTopUpBudget] = useState<string | null>(null)
   const [selectedTopUpHistoryBudget, setSelectedTopUpHistoryBudget] = useState<string | null>(null)
   const [selectedTransferBudget, setSelectedTransferBudget] = useState<string | null>(null)
@@ -71,6 +72,16 @@ function DashboardPage() {
   const savings = useMemo(() => savingsData?.savings ?? [], [savingsData])
   const savingsTotal = useMemo(() => savings.reduce((sum, item) => sum + item.balance, 0), [savings])
   const byBudget = useMemo(() => summary?.byBudget ?? [], [summary])
+  const topUpTotals = useMemo(() => {
+    const totals: Record<string, number> = {}
+    if (!period) return totals
+    for (const topUp of topUpsData?.topUps ?? []) {
+      if (topUp.deletedAt) continue
+      if (!isDateInPeriod(topUp.dateTime, period, calendar)) continue
+      totals[topUp.budget] = (totals[topUp.budget] ?? 0) + topUp.amount
+    }
+    return totals
+  }, [topUpsData, period, calendar])
   const selectedTopUpBalance = selectedTopUpBudget
     ? budgets.find((b) => b.name === selectedTopUpBudget)?.balance
     : undefined
@@ -220,6 +231,7 @@ function DashboardPage() {
             <BudgetHealth
               budgets={budgets}
               byBudget={byBudget}
+              topUpTotals={topUpTotals}
               isLoading={optionsLoading}
               isError={optionsError}
               onAddBudget={() => setAddBudgetOpened(true)}
@@ -244,6 +256,8 @@ function DashboardPage() {
 
         <SavingsSection
           savings={savings}
+          period={period}
+          calendar={calendar}
           isLoading={savingsLoading}
           isError={savingsError}
           onAdd={() => setSavingsForm({ savings: null })}
@@ -253,8 +267,6 @@ function DashboardPage() {
           onEdit={(item) => setSavingsForm({ savings: item })}
           onDelete={setDeleteSavingsTarget}
         />
-
-        <TopUpHistory period={period} calendar={calendar} />
 
         <TransferHistory period={period} calendar={calendar} />
 

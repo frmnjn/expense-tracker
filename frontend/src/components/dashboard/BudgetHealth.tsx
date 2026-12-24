@@ -34,6 +34,7 @@ export interface BudgetCardData {
 export function BudgetHealth({
   budgets,
   byBudget,
+  topUpTotals,
   isLoading,
   isError,
   onAddBudget,
@@ -47,6 +48,7 @@ export function BudgetHealth({
 }: {
   budgets: BudgetCardData[]
   byBudget: BudgetSummary[]
+  topUpTotals: Record<string, number>
   isLoading: boolean
   isError: boolean
   onAddBudget: () => void
@@ -96,6 +98,7 @@ export function BudgetHealth({
         <SimpleGrid cols={2} spacing="sm">
           {sorted.map((b) => {
             const info = infoOf(b.name)
+            const topUp = topUpTotals[b.name] ?? 0
             const negative = b.balance < 0
             const belowThreshold = b.alertThreshold > 0 && b.balance < b.alertThreshold
             const warning = negative || belowThreshold
@@ -119,6 +122,11 @@ export function BudgetHealth({
                     ? `-${formatCurrency(Math.abs(b.balance))}`
                     : formatCurrency(b.balance)}
                 </Text>
+                {topUp > 0 && (
+                  <Text size="xs" fw={600} c="green" mt={2}>
+                    +{formatCurrency(topUp)}
+                  </Text>
+                )}
                 {belowThreshold && (
                   <Text size="xs" c="orange" fw={600} mt={2}>
                     di bawah ambang {formatCurrency(b.alertThreshold)}
