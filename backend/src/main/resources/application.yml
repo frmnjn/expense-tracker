@@ -35,6 +35,10 @@ ai:
   deepseek-base-url: ${AI_DEEPSEEK_BASE_URL:https://api.deepseek.com}
   fx-api: ${AI_FX_API:https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@%DATE%/v1/currencies/%CUR%.json}
   fx-timeout-ms: ${AI_FX_TIMEOUT_MS:8000}
+  rate-limit:
+    enabled: ${AI_RATE_LIMIT_ENABLED:true}
+    max: ${AI_RATE_LIMIT_MAX:10}
+    window-seconds: ${AI_RATE_LIMIT_WINDOW_SECONDS:60}
 
 notify:
   notifier-url: ${NOTIFIER_URL:}

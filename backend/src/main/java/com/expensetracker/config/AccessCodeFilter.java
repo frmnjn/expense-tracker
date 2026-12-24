@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -24,6 +26,7 @@ import java.util.regex.Pattern;
  * Percobaan gagal dibatasi per IP dan global untuk mencegah brute force.
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class AccessCodeFilter extends OncePerRequestFilter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AccessCodeFilter.class);
@@ -106,7 +109,7 @@ public class AccessCodeFilter extends OncePerRequestFilter {
         response.getWriter().write("{\"success\":false,\"message\":\"" + message + "\"}");
     }
 
-    private static String clientKey(HttpServletRequest request) {
+    static String clientKey(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
             // Nginx menambahkan remote address asli di elemen terakhir; elemen
