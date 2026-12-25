@@ -147,6 +147,7 @@ body {
   }
 
   .app-shell .mantine-AppShell-main {
+    height: calc(100vh - 64px) !important;
     height: calc(100dvh - 64px) !important;
     min-height: 0 !important;
     overflow-y: auto !important;

@@ -25,4 +25,9 @@ function serviceWorkerVersionPlugin() {
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [react(), serviceWorkerVersionPlugin()],
+  build: {
+    // Browser HP lama (mis. Android 9 / Chrome < 104) tidak mendukung range
+    // media query (`width<=...`). Paksa output CSS format lama.
+    cssTarget: 'chrome69',
+  },
 })
